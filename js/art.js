@@ -62,3 +62,12 @@ export const chest = (open) => `<svg viewBox="0 0 160 140" class="chest ${open ?
   ${open ? '<path d="M26 66h108l-6 10H32Z" fill="#3A2310"/><g fill="#FFD76B"><circle cx="58" cy="66" r="9"/><circle cx="78" cy="61" r="10"/><circle cx="99" cy="66" r="9"/></g>' : ''}
   <path d="M18 68h124v50q0 8-8 8H26q-8 0-8-8Z" fill="#A86C38"/><path d="M40 68h12v58H40ZM108 68h12v58h-12Z" fill="#E9A93A"/><path d="M18 68h124v8H18Z" fill="#6E431F"/>
   <rect x="68" y="62" width="24" height="28" rx="5" fill="#F2C35B"/><circle cx="80" cy="74" r="4" fill="#3A2310"/><path d="M78 75h4l1 9h-6Z" fill="#3A2310"/></svg>`;
+
+// Caldero: una burbuja por ingrediente echado.
+const BUB = ['#E9A93A', '#D9531E', '#7FB77E', '#C96A8A', '#8FB7D9', '#F2D08A', '#A886C9', '#5CC79D'];
+export const cauldron = (on) => `<svg viewBox="0 0 200 150" class="cauldron" aria-hidden="true">
+  <path d="M78 146q-8-14 4-22 0 8 6 9 0-14 12-22-1 14 9 17 4-3 4-9 14 12 6 27Z" fill="#E8703A"/>
+  <path d="M34 62h132q8 72-66 72T34 62Z" fill="#2B4A4E"/><path d="M52 126l-10 18h12l10-13ZM148 126l10 18h-12l-10-13Z" fill="#1D3538"/>
+  <ellipse cx="100" cy="62" rx="70" ry="15" fill="#3C6468"/><ellipse cx="100" cy="62" rx="60" ry="10" fill="${on.some(Boolean) ? '#5E9C78' : '#1D3538'}"/>
+  ${on.map((x, i) => (x ? `<circle class="bub" style="animation-delay:${-i * 0.37}s" cx="${100 + ((i % 2 ? 1 : -1) * (Math.floor((i + 1) / 2) * 25 - (on.length % 2 ? 0 : 12)))}" cy="${50 - (i % 3) * 11}" r="${11 - (i % 3) * 1.5}" fill="${BUB[i % BUB.length]}"/>` : '')).join('')}
+  <path d="M44 74q4 34 30 48" fill="none" stroke="#5B8488" stroke-width="5" stroke-linecap="round"/></svg>`;

@@ -33,6 +33,17 @@ sueno|2027-01-14T23:40:00+01:00|2027-01-15T01:10:00+01:00|Profundo
 
 Datos admitidos: `pasos`, `sueno`, `peso`, `ejercicio`, `energia`, `pulso`, `grasa`, `cintura` y `agua`. La importación nunca rebaja una misión ni pisa un peso apuntado a mano.
 
+## Menú de tu nutricionista
+
+En **Ajustes > Cargar menú** se carga un archivo de menú (JSON) o, con la IA activada, un PDF o una foto. El menú se queda en el dispositivo: **no lo subas al repositorio**, que es público.
+
+- **Caldero:** qué toca hoy según la rotación, con las raciones para el número de comidas que elijas. Un toque lo apunta; dentro del plato puedes quitar ingredientes o cambiarlo.
+- **La compra:** suma lo que piden los próximos 3 o 7 días.
+- **Recetario:** cada plato gana estrellas al repetirlo.
+- **Informe:** indica cuántas comidas salieron del menú y qué se queda fuera.
+
+Con menú, la orientación de calorías y proteína es la media estimada de sus platos, sin el aceite.
+
 ## Informe para el nutricionista
 
 En **Progreso > Preparar informe** se crea un enlace con las comidas de una semana, medias, reparto por momento del día y puntos para revisar en consulta. Se puede imprimir o guardar en PDF.
@@ -47,6 +58,7 @@ En **Progreso > Preparar informe** se crea un enlace con las comidas de una sema
 |---|---|
 | Pesarte, apuntar una comida (hasta 4) o cumplir una misión | 10 |
 | Día perfecto (todas las misiones) | 20 |
+| Completar el caldero del día, con cualquier número de comidas | 20 |
 | Superar un antojo (máximo 3 al día) | 15 |
 | Derrotar a la bestia semanal | 100 |
 | Llegar a un lugar nuevo (10 % del camino) | 150 |
@@ -74,6 +86,7 @@ npm test
 - `js/world.js`: lugares, bestias, reliquias y tienda
 - `js/ai.js`: estimación de comidas
 - `js/health.js`: importación desde Salud
+- `js/menu.js`: menú pautado, rotación y compra
 - `js/report.js`, `informe.html`, `js/informe.js`: informe semanal
 - `js/scene.js`, `js/art.js`, `js/chart.js`: montaña, criaturas y gráfica
 - `js/vendor/anthropic.js`: SDK oficial `@anthropic-ai/sdk` 1.25.0 empaquetado con esbuild para navegador

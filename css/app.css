@@ -221,3 +221,17 @@ textarea { width: 100%; font: 15px/1.4 ui-monospace, Menlo, monospace; font-size
 
 textarea.plain { font-family: inherit; }
 a.btn { color: inherit; text-decoration: none; }
+
+/* menú pautado */
+.pot { display: grid; gap: 12px; } .dishes { display: grid; }
+.dish { display: flex; align-items: center; gap: 8px; min-height: 64px; } .dish + .dish { border-top: 1px solid var(--line); }
+.dish .grow { flex: 1; min-width: 0; text-align: left; padding: 10px 0; display: grid; gap: 1px; overflow-wrap: anywhere; } .dish b { font-weight: 600; line-height: 1.25; }
+.tickbtn { min-width: 48px; min-height: 48px; display: grid; place-items: center; margin-right: -7px; }
+.potart { display: grid; place-items: center; } .cauldron { width: 190px; } .potsum { text-align: center; } .potsum b { font-size: 22px; }
+.bub { animation: bub 2.2s ease-in-out infinite alternate; } @keyframes bub { to { transform: translateY(-6px); } }
+.ings { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 8px; }
+.ings button { text-align: left; padding: 10px 12px; min-height: 60px; border-radius: 13px; background: var(--soft); border: 2px solid transparent; display: grid; gap: 1px; align-content: center; font-size: 14px; color: var(--muted); }
+.ings b { font-size: 15px; line-height: 1.2; font-weight: 600; } .ings [aria-pressed=true] { border-color: var(--ok); background: var(--card); color: var(--ink); } .ings [aria-pressed=false] b { text-decoration: line-through; } .ings [data-act=oil][aria-pressed=false] b { text-decoration: none; }
+.stars { display: flex; gap: 2px; } .stars i { color: var(--line); } .stars .on { color: #C98512; } .stars .on .icon { fill: currentColor; } .stars .icon { width: 20px; height: 20px; }
+.menuopt { border-top: 1px solid var(--line); padding: 12px 0; } .menuopt summary { cursor: pointer; min-height: 32px; } .menuopt summary span { margin-left: 10px; } .menuopt h3 { margin-top: 12px; } .menuopt ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 8px; } .menuopt li span { display: block; }
+@media (prefers-reduced-motion: reduce) { .bub { animation: none; } }

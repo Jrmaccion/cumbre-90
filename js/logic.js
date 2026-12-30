@@ -2,8 +2,9 @@
 // así que corregir o borrar un registro recalcula XP, rachas y logros solo.
 
 import { BEASTS, RELICS, STAGES, SHOP } from './world.js';
+import { cleanMenu, dishTotals, firstOff, menuHabits, menuTargets, modeFor, omitted } from './menu.js';
 
-export const XP = { weigh: 10, habit: 10, meal: 10, perfect: 20, craving: 15, beast: 100, camp: 150 };
+export const XP = { weigh: 10, habit: 10, meal: 10, perfect: 20, craving: 15, menu: 20, beast: 100, camp: 150 };
 export const COINS = { beast: 60, camp: 100 };
 export const MAX_CRAVINGS_XP = 3;
 export const MAX_MEALS_XP = 4;
@@ -52,7 +53,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
     v: 1, start, startWeight, goalWeight, goalDate, profile,
     habits: structuredClone(habits),
     weights: { [start]: startWeight },
-    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, report: newReport(), weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
+    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, report: newReport(), menu: null, menuDays: {}, pantry: [], weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
     rewards: {}, plans: [], seen: [], lastBackup: null,
   };
 }
@@ -61,6 +62,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
 export function upgrade(s) {
   if (!s || typeof s !== 'object') return s;
   s.health ??= {}; s.healthOn ??= false; s.report ??= newReport();
+  s.menu = s.menu ? cleanMenu(s.menu) : null; s.menuDays ??= {}; s.pantry ??= [];
   s.meals ??= {}; s.chests ??= {}; s.owned ??= []; s.equip ??= { color: 'ember', hat: null }; s.dragon ??= '';
   for (const w of Object.keys(s.weekly || {})) if (typeof s.weekly[w] !== 'object') delete s.weekly[w];
   return s;
@@ -77,9 +79,10 @@ export function isValidState(s) {
     && Array.isArray(s.seen) && Array.isArray(s.habits) && s.habits.length
     && s.habits.every((h) => obj(h) && /^[\w-]+$/.test(h.id) && typeof h.name === 'string' && num(h.target) && h.target > 0 && ['number', 'count', 'check'].includes(h.type))
     && obj(s.report) && typeof s.report.name === 'string' && typeof s.report.note === 'string' && (s.report.last === null || date(s.report.last))
+    && (s.menu === null || obj(s.menu)) && Array.isArray(s.pantry) && obj(s.menuDays) && Object.entries(s.menuDays).every(([d, n]) => date(d) && num(n))
     && obj(s.health) && Object.entries(s.health).every(([d, x]) => date(d) && obj(x) && Object.values(x).every(num))
     && obj(s.meals) && Object.entries(s.meals).every(([d, a]) => date(d) && Array.isArray(a) && a.every((m) => obj(m)
-      && typeof m.name === 'string' && /^[\w-]+$/.test(m.id) && num(m.kcal) && num(m.protein) && num(m.veg)))
+      && typeof m.name === 'string' && /^[\w-]+$/.test(m.id) && num(m.kcal) && num(m.protein) && num(m.veg) && (m.mn == null || /^[a-z0-9-]+$/.test(m.mn)) && (m.mo == null || (Array.isArray(m.mo) && m.mo.every((x) => typeof x === 'string')))))
     && obj(s.chests) && Object.entries(s.chests).every(([d, c]) => date(d) && obj(c) && num(c.coins))
     && Object.values(s.weekly).every((w) => obj(w) && num(w.hp) && BEASTS.some((b) => b.id === w.id))
     && Array.isArray(s.owned) && obj(s.equip) && typeof s.dragon === 'string'
@@ -91,10 +94,35 @@ export function isValidState(s) {
 
 export const activeHabits = (s) => s.habits.filter((h) => h.on);
 
+// ---------- menú pautado ----------
+export const modeOf = (s, date) => s.menuDays[date] ?? (s.menu && date >= s.menu.since ? s.menu.mode : null);
+// Con menú, proteína y verdura no piden más de lo que el propio menú da ese día.
+export function goalFor(s, date, h) {
+  const n = s.menu && ['protein', 'veg'].includes(h.id) ? modeOf(s, date) : null;
+  return n ? Math.max(1, Math.min(h.target, menuHabits(s.menu, n, PROTEIN_MIN)[h.id])) : h.target;
+}
+const retarget = (s, date) => { for (const id of ['protein', 'veg']) { const e = s.days[date]?.h[id], h = s.habits.find((x) => x.id === id); if (e && h) e[1] = goalFor(s, date, h); } };
+export function setMenu(s, raw, date) {
+  s.menu = raw && cleanMenu({ ...raw, since: date }); delete s.menuDays[date]; s.pantry = []; retarget(s, date);
+}
+export function setMode(s, date, n) { s.menuDays[date] = n; s.menu.mode = n; retarget(s, date); }
+export const OIL = 90; // kcal de una cucharada
+export function eatDish(s, date, slot, id, { off, oil = false, detail = '' } = {}) {
+  const n = modeFor(s.menu, modeOf(s, date)).n, dish = modeFor(s.menu, n).meals.find((x) => x.slot === slot)?.dishes.find((d) => d.id === id);
+  if (!dish) return null;
+  const out = off ?? firstOff(dish), t = dishTotals(dish, out), gone = omitted(dish, out);
+  s.menuDays[date] ??= n;
+  const m = addMeal(s, date, { ...t, kcal: t.kcal + (oil ? OIL : 0), name: detail.trim() ? `${dish.name}: ${detail.trim()}`.slice(0, 100) : dish.name });
+  m.slot = slot; m.mn = id; if (gone.length) m.mo = gone;
+  return m;
+}
+// Caldero completo: todas las comidas previstas, sean 2, 3 o 4, salieron del menú.
+export const menuDone = (s, date) => { const n = s.menuDays[date]; return !!n && new Set((s.meals[date] || []).filter((m) => m.mn).map((m) => m.slot)).size >= n; };
+
 export function setHabit(s, date, id, value) {
   const habit = s.habits.find((h) => h.id === id);
   const day = (s.days[date] ??= { h: {}, n: 0, c: 0 });
-  if (value > 0) day.h[id] = [value, habit.target]; else delete day.h[id];
+  if (value > 0) day.h[id] = [value, goalFor(s, date, habit)]; else delete day.h[id];
   day.n = activeHabits(s).length;
 }
 
@@ -129,10 +157,10 @@ export function removeMeal(s, date, id) {
 export function updateMeal(s, date, id, data) {
   const i = (s.meals[date] || []).findIndex((x) => x.id === id);
   if (i < 0) return;
-  const { slot } = s.meals[date][i];
+  const { slot, mn, mo } = s.meals[date][i];
   removeMeal(s, date, id);
   const m = addMeal(s, date, data, id);
-  if (slot != null) m.slot = slot;
+  if (slot != null) m.slot = slot; if (mn) m.mn = mn; if (mo) m.mo = mo;
   m.ed = Date.now();
   s.meals[date].pop(); s.meals[date].splice(i, 0, m);
 }
@@ -161,9 +189,10 @@ export function dayStats(s, date) {
   const perfect = !!day && day.n > 0 && done >= day.n;
   const cravings = day?.c || 0;
   const meals = s.meals[date]?.length || 0;
-  const xp = Math.min(meals, MAX_MEALS_XP) * XP.meal + done * XP.habit + (weighed ? XP.weigh : 0) + (perfect ? XP.perfect : 0)
+  const menu = menuDone(s, date);
+  const xp = (menu ? XP.menu : 0) + Math.min(meals, MAX_MEALS_XP) * XP.meal + done * XP.habit + (weighed ? XP.weigh : 0) + (perfect ? XP.perfect : 0)
     + Math.min(cravings, MAX_CRAVINGS_XP) * XP.craving;
-  return { done, weighed, perfect, cravings, meals, xp, active: done + (weighed ? 1 : 0) + (meals ? 1 : 0) >= ACTIVE_MIN };
+  return { done, weighed, perfect, cravings, meals, menu, xp, active: done + (weighed ? 1 : 0) + (meals ? 1 : 0) >= ACTIVE_MIN };
 }
 
 // ---------- racha: cada 7 días activos ganas un refugio que cubre un día en blanco ----------
@@ -264,6 +293,7 @@ export function nutrition(s, now) {
     maintain: r(tdee, 50),
     kcal: r(Math.max(floor, tdee - Math.min(750, need)), 50),
     protein: [r(s.goalWeight * 1.2, 5), r(s.goalWeight * 1.6, 5)],
+    ...(modeOf(s, now) && s.menu ? { ...menuTargets(s.menu, modeOf(s, now)), menu: true } : {}), // manda el menú del nutricionista
   };
 }
 

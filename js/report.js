@@ -1,6 +1,6 @@
 // Informe semanal para el nutricionista. Los datos viajan comprimidos detrás de la # del enlace,
 // que el navegador no envía a ningún servidor. Sin DOM, para poder probarlo.
-import { addDays, diffDays, iso, nutrition, trend } from './logic.js';
+import { addDays, diffDays, iso, modeOf, nutrition, trend } from './logic.js';
 
 export const SLOTS = ['Desayuno', 'Media mañana', 'Comida', 'Merienda', 'Cena', 'Picoteo'];
 const guess = (h) => (h < 5 ? 5 : h < 11 ? 0 : h < 13 ? 1 : h < 16.5 ? 2 : h < 20 ? 3 : 4);
@@ -15,10 +15,11 @@ const r1 = (n) => Math.round(n * 10) / 10;
 export const lastSunday = (now) => addDays(now, -(new Date(`${now}T12:00:00Z`).getUTCDay() || 7));
 
 export function buildReport(s, end, now, { name = '', note = '', weight = true, habits = true } = {}) {
-  const from = addDays(end, -6), nut = nutrition(s, now), veg = s.habits.find((h) => h.id === 'veg');
+  const from = addDays(end, -6), nut = nutrition(s, end), veg = s.habits.find((h) => h.id === 'veg');
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(from, i), h = s.days[d]?.h || {}, x = s.health[d] || {}, meals = s.meals[d] || [];
-    const day = { m: meals.map((m) => [slotOf(m, d), m.name.slice(0, 60), m.kcal, m.protein, m.veg]) };
+    const day = { m: meals.map((m) => [slotOf(m, d), m.name.slice(0, 100), m.kcal, m.protein, m.veg, ...(m.mn ? [m.mo?.length ? 2 : 1] : [])]) };
+    if (s.menu && meals.length && modeOf(s, d)) day.x = modeOf(s, d);
     const v = Math.max(h.veg?.[0] || 0, meals.reduce((a, m) => a + m.veg, 0)); if (v) day.v = v;
     if (habits) {
       if (h.steps) day.s = h.steps[0];
@@ -34,7 +35,9 @@ export function buildReport(s, end, now, { name = '', note = '', weight = true, 
   const out = { v: 1, f: from, g: now, d: days };
   if (name.trim()) out.n = name.trim().slice(0, 40);
   if (note.trim()) out.q = note.trim().slice(0, 500);
-  if (nut) out.o = [nut.kcal, ...nut.protein];
+  if (nut) { out.o = [nut.kcal, ...nut.protein]; if (nut.menu) out.b = 1; }
+  const gone = {}; for (let i = 0; i < 7; i++) for (const m of s.meals[addDays(from, i)] || []) for (const x of m.mo || []) gone[x] = (gone[x] || 0) + 1;
+  const z = Object.entries(gone).sort((a, b) => b[1] - a[1]).slice(0, 4); if (z.length) out.z = z;
   if (veg?.on) out.y = veg.target;
   if (weight) {
     const pts = trend(s), at = (d) => pts.filter((p) => p.date <= d).at(-1)?.trend, b = at(end), a = at(addDays(from, -1)) ?? pts.find((p) => p.date <= end)?.trend;
@@ -71,10 +74,11 @@ function clean(r) {
   const nums = (a, n) => (Array.isArray(a) && a.length === n && a.every((x) => num(x) != null) ? a : undefined);
   if (r?.v !== 1 || !date(r.f) || !date(r.g) || !Array.isArray(r.d) || r.d.length !== 7) throw new Error('formato desconocido');
   return {
-    v: 1, f: r.f, g: r.g, n: str(r.n, 40), q: str(r.q, 500), o: nums(r.o, 3), y: num(r.y, 50), w: nums(r.w, 4), p: nums(r.p, 3),
+    v: 1, f: r.f, g: r.g, n: str(r.n, 40), q: str(r.q, 500), o: nums(r.o, 3), y: num(r.y, 50), w: nums(r.w, 4), p: nums(r.p, 3), b: r.b === 1 ? 1 : undefined,
+    z: (Array.isArray(r.z) ? r.z : []).slice(0, 4).map((x) => [str(x?.[0], 50), num(x?.[1]) || 0]).filter((x) => x[0] && x[1]),
     d: r.d.map((x) => ({
-      m: (Array.isArray(x?.m) ? x.m : []).slice(0, 40).map((m) => [SLOTS[m?.[0]] ? m[0] : -1, str(m?.[1], 60) || 'Comida', num(m?.[2]) || 0, num(m?.[3]) || 0, num(m?.[4]) || 0]),
-      ...Object.fromEntries(['v', 's', 'z', 'e', 't', 'a', 'k', 'c', 'w'].map((k) => [k, num(x?.[k])]).filter((e) => e[1] != null)),
+      m: (Array.isArray(x?.m) ? x.m : []).slice(0, 40).map((m) => [SLOTS[m?.[0]] ? m[0] : -1, str(m?.[1], 100) || 'Comida', num(m?.[2]) || 0, num(m?.[3]) || 0, num(m?.[4]) || 0, ...([1, 2].includes(m?.[5]) ? [m[5]] : [])]),
+      ...Object.fromEntries(['v', 's', 'z', 'e', 't', 'a', 'k', 'c', 'w', 'x'].map((k) => [k, num(x?.[k])]).filter((e) => e[1] != null)),
     })),
   };
 }
@@ -94,9 +98,10 @@ export function analyse(r) {
     return { id, name, days: per.length, kcal: per.length ? all.reduce((t, m) => t + m[2], 0) / per.length : 0, protein: per.length ? all.reduce((t, m) => t + m[3], 0) / per.length : 0, share: total ? all.reduce((t, m) => t + m[2], 0) / total : 0 };
   }).filter((x) => x.days);
   const of = (k) => avg(days.filter((d) => d[k] != null && !(d.open && (k === 's' || k === 'e'))).map((d) => d[k]));
+  const pl = days.filter((d) => d.x && d.n && !d.open), plan = pl.length ? { of: pl.reduce((t, d) => t + d.x, 0), done: pl.reduce((t, d) => t + Math.min(d.x, new Set(d.m.filter((m) => m[5]).map((m) => m[0])).size), 0) } : null;
   const count = new Map(); for (const d of days) for (const m of d.m) { const k = m[1].trim().toLowerCase(), c = count.get(k) || { name: m[1], n: 0 }; c.n++; count.set(k, c); }
   return {
-    days, base, slots, excluded: base === closed && logged.length > closed.length,
+    days, base, slots, plan, excluded: base === closed && logged.length > closed.length,
     kcal: avg(base.map((d) => d.kcal)), protein: avg(base.map((d) => d.protein)), veg: avg(base.map((d) => d.veg)), meals: avg(base.map((d) => d.n)),
     steps: of('s'), sleep: of('z'), exercise: days.some((d) => d.e != null) ? days.reduce((t, d) => t + (d.e || 0), 0) : null,
     kitchen: days.filter((d) => d.k).length, trained: days.filter((d) => d.t || d.e >= 30).length, cravings: days.reduce((t, d) => t + (d.c || 0), 0), water: of('a'),
@@ -113,9 +118,10 @@ export function findings(r, a = analyse(r)) {
   if (r.o) {
     const low = a.base.filter((d) => d.protein < r.o[1]).length;
     if (low > n / 2) add('Proteína por debajo de la orientación', `${low} de ${n} días no llegan a ${r.o[1]} g. Media: ${R(a.protein)} g al día.`);
-    const over = a.base.filter((d) => d.kcal > r.o[0] * 1.15).length; if (over) add('Días por encima de la orientación', `${over} de ${n} superan en más de un 15 % las ${r.o[0]} kcal que calcula la app.`);
+    const over = a.base.filter((d) => d.kcal > r.o[0] * 1.15).length; if (over) add('Días por encima de la orientación', `${over} de ${n} superan en más de un 15 % las ${r.o[0]} kcal de ${r.b ? 'media del menú' : 'orientación de la app'}.`);
     const under = a.base.filter((d) => d.n >= 3 && d.kcal < r.o[0] * 0.7).length; if (under) add('Días con ingesta muy baja', `${dias(under)} con tres comidas o más y menos del 70 % de la orientación.`);
   }
+  if (r.z?.length) add('Lo que más se queda fuera del menú', `${r.z.map(([t, k]) => `${t} (${k})`).join(', ')}.`);
   if (r.y && a.veg < r.y * 0.7) add('Poca fruta y verdura', `Media de ${String(r1(a.veg)).replace('.', ',')} raciones al día, con un objetivo de ${r.y}.`);
   const we = a.base.filter((d) => d.weekend), wd = a.base.filter((d) => !d.weekend);
   if (we.length && wd.length > 1) { const x = avg(we.map((d) => d.kcal)), y = avg(wd.map((d) => d.kcal)); if (y && Math.abs(x / y - 1) >= 0.15) add('Fin de semana distinto', `${R(x)} kcal de media frente a ${R(y)} entre semana.`); }
