@@ -60,7 +60,7 @@ Fruta, verdura y legumbre dan 5 XP por tipo y día; el pescado, 10. Los cuatro e
 
 ## La pista del dragón
 
-Un juego de pádel de 2 minutos y medio como máximo. Cada momento de comida apuntado abre una partida, sea lo que sea lo que hayas comido, y se guardan hasta 5 de un día para otro. No da XP, monedas ni racha. Está pensado para antes o después de comer, no para durante.
+Un juego de pádel de 2 minutos y medio como máximo. Cada momento de comida apuntado abre una partida, sea lo que sea lo que hayas comido, y se guardan hasta 5 de un día para otro. No da XP, monedas ni racha. Está pensado para antes o después de comer, no para durante. `demo.html` permite probarlo sin límite y sin guardar nada.
 
 ## Informe para el nutricionista
 

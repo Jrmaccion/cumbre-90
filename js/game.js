@@ -30,7 +30,7 @@ export function openCourt(o) {
   function finish() {
     state = 'end'; const r = o.onEnd(g.score), n = o.left();
     panel(`<h2>${r.record ? 'Récord nuevo' : 'Fin del partido'}</h2><p class="big num">${num(g.score)}</p><p>${r.record ? 'El dragón ya lo está contando.' : `Tu récord: ${num(r.best)}`}</p><p class="small">Mejor peloteo: ${g.best} ${g.best === 1 ? 'golpe' : 'golpes'}. Ronda ${g.round}.</p>
-      ${n ? `<button class="btn wide" data-c="again">Otra partida (${n === 1 ? 'queda 1' : `quedan ${n}`})</button>` : '<p>La pista se abre otra vez cuando apuntes la próxima comida.</p>'}<button class="btn ${n ? 'quiet' : ''} wide" data-c="close">Volver a Cumbre</button>`);
+      ${n ? `<button class="btn wide" data-c="again">Otra partida${n > 50 ? '' : ` (${n === 1 ? 'queda 1' : `quedan ${n}`})`}</button>` : '<p>La pista se abre otra vez cuando apuntes la próxima comida.</p>'}<button class="btn ${n ? 'quiet' : ''} wide" data-c="close">Volver a Cumbre</button>`);
   }
   function loop(t) {
     raf = 0; if (!el.isConnected) return;
