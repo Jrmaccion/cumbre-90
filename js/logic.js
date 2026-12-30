@@ -53,7 +53,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
     v: 1, start, startWeight, goalWeight, goalDate, profile,
     habits: structuredClone(habits),
     weights: { [start]: startWeight },
-    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, report: newReport(), menu: null, menuDays: {}, picks: {}, pantry: [], weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
+    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, report: newReport(), menu: null, menuDays: {}, picks: {}, pantry: [], sport: null, sportDays: {}, weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
     rewards: {}, plans: [], seen: [], lastBackup: null,
   };
 }
@@ -62,7 +62,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
 export function upgrade(s) {
   if (!s || typeof s !== 'object') return s;
   s.health ??= {}; s.healthOn ??= false; s.report ??= newReport();
-  s.menu = s.menu ? cleanMenu(s.menu) : null; s.menuDays ??= {}; s.picks ??= {}; s.pantry ??= [];
+  s.menu = s.menu ? cleanMenu(s.menu) : null; s.menuDays ??= {}; s.picks ??= {}; s.pantry ??= []; s.sport ??= null; s.sportDays ??= {};
   s.meals ??= {}; s.chests ??= {}; s.owned ??= []; s.equip ??= { color: 'ember', hat: null }; s.dragon ??= '';
   for (const w of Object.keys(s.weekly || {})) if (typeof s.weekly[w] !== 'object') delete s.weekly[w];
   return s;
@@ -80,6 +80,8 @@ export function isValidState(s) {
     && s.habits.every((h) => obj(h) && /^[\w-]+$/.test(h.id) && typeof h.name === 'string' && num(h.target) && h.target > 0 && ['number', 'count', 'check'].includes(h.type))
     && obj(s.report) && typeof s.report.name === 'string' && typeof s.report.note === 'string' && (s.report.last === null || date(s.report.last))
     && (s.menu === null || obj(s.menu)) && Array.isArray(s.pantry) && obj(s.picks) && Object.entries(s.picks).every(([d, x]) => date(d) && obj(x) && Object.values(x).every((v) => typeof v === 'string')) && obj(s.menuDays) && Object.entries(s.menuDays).every(([d, n]) => date(d) && num(n))
+    && (s.sport === null || (obj(s.sport) && typeof s.sport.name === 'string' && num(s.sport.kcal) && Array.isArray(s.sport.week) && s.sport.week.every(num) && date(s.sport.since)))
+    && obj(s.sportDays) && Object.entries(s.sportDays).every(([d, x]) => date(d) && obj(x))
     && obj(s.health) && Object.entries(s.health).every(([d, x]) => date(d) && obj(x) && Object.values(x).every(num))
     && obj(s.meals) && Object.entries(s.meals).every(([d, a]) => date(d) && Array.isArray(a) && a.every((m) => obj(m)
       && typeof m.name === 'string' && /^[\w-]+$/.test(m.id) && num(m.kcal) && num(m.protein) && num(m.veg) && (m.mn == null || /^[a-z0-9-]+$/.test(m.mn)) && (m.mo == null || (Array.isArray(m.mo) && m.mo.every((x) => typeof x === 'string')))))
@@ -159,10 +161,10 @@ export function removeMeal(s, date, id) {
 export function updateMeal(s, date, id, data) {
   const i = (s.meals[date] || []).findIndex((x) => x.id === id);
   if (i < 0) return;
-  const { slot, mn, mo } = s.meals[date][i];
+  const { slot, mn, mo, sp } = s.meals[date][i];
   removeMeal(s, date, id);
   const m = addMeal(s, date, data, id);
-  if (slot != null) m.slot = slot; if (mn) m.mn = mn; if (mo) m.mo = mo;
+  if (slot != null) m.slot = slot; if (mn) m.mn = mn; if (mo) m.mo = mo; if (sp) m.sp = sp;
   m.ed = Date.now();
   s.meals[date].pop(); s.meals[date].splice(i, 0, m);
 }
@@ -281,13 +283,37 @@ export function checkPlan({ start, startWeight, goalWeight, goalDate, height, ag
 }
 
 // Orientación de energía (Mifflin-St Jeor) y proteína. Es una estimación, no una pauta médica.
+// ---------- deporte habitual ----------
+// sport: { name, kcal: comida extra ese día, week: días fijos (lunes = 0), since }
+// sportDays[fecha]: { on: juego o no ese día, res: 'g' ganado | 'p' perdido | 'j' jugado, mv: la misión la marcó el partido }
+export function setSport(s, sport, date) { s.sport = sport && { ...sport, since: s.sport?.since ?? date }; }
+export function sportOn(s, date) {
+  if (!s.sport || date < s.sport.since) return false;
+  const x = s.sportDays[date]; return !!x?.res || (x?.on ?? s.sport.week.includes((new Date(utc(date)).getUTCDay() + 6) % 7));
+}
+export function setSportDay(s, date, on) { undoSport(s, date); s.sportDays[date] = { on }; }
+// Ganar o perder vale lo mismo: cuenta haber jugado, y rellena la misión de moverse.
+export function playSport(s, date, res) {
+  const x = (s.sportDays[date] ??= {}), move = s.habits.find((h) => h.id === 'move' && h.on);
+  if (move && !s.days[date]?.h.move) { setHabit(s, date, 'move', 1); x.mv = 1; }
+  x.on = true; x.res = res;
+}
+export function undoSport(s, date) {
+  const x = s.sportDays[date]; if (!x?.res) return;
+  if (x.mv) setHabit(s, date, 'move', 0); delete x.res; delete x.mv;
+}
+export const sportExtra = (s, date) => (s.menu && modeOf(s, date) && sportOn(s, date) ? s.sport.kcal : 0);
+export function sportSummary(s) {
+  const r = Object.values(s.sportDays).map((x) => x.res).filter(Boolean); return { played: r.length, won: r.filter((x) => x === 'g').length, lost: r.filter((x) => x === 'p').length };
+}
+
 // Qué daría de sí cada forma de comer del menú hasta la fecha objetivo, seguida todos los días.
 // Suma 2 cucharadas de aceite y recalcula el gasto según baja el peso. Es una fórmula: orienta, no promete.
 export function menuForecast(s, now) {
   if (!s.menu || !s.profile.height || !s.profile.age) return null;
   const w0 = trend(s).at(-1).trend; if (w0 <= s.goalWeight) return null;
   return s.menu.modes.map((m) => {
-    const kcal = menuTargets(s.menu, m.n).kcal + 2 * OIL, perWeek = (kcal - tdee(s, w0)) * 7 / 7700;
+    const kcal = menuTargets(s.menu, m.n).kcal + 2 * OIL + (s.sport ? s.sport.kcal * s.sport.week.length / 7 : 0), perWeek = (kcal - tdee(s, w0)) * 7 / 7700;
     let w = w0, eta = null; const end = s.goalDate > now ? diffDays(now, s.goalDate) : 0;
     for (let i = 1; i <= Math.max(end, 730) && !eta; i++) { w += (kcal - tdee(s, w)) / 7700; if (w <= s.goalWeight) eta = addDays(now, i); }
     return { n: m.n, kcal, perWeek, eta, inTime: !!eta && eta <= s.goalDate, fast: -perWeek > Math.min(1, w0 * 0.01) };
@@ -306,11 +332,12 @@ export function nutrition(s, now) {
   const need = Math.max(0, w - s.goalWeight) / weeksLeft * 7700 / 7;
   const floor = sex === 'm' ? 1500 : sex === 'f' ? 1200 : 1400;
   const r = (x, n) => Math.round(x / n) * n;
+  const menu = s.menu && modeOf(s, now) ? menuTargets(s.menu, modeOf(s, now)) : null, extra = sportExtra(s, now);
   return {
     maintain: r(spend, 50),
     kcal: r(Math.max(floor, spend - Math.min(750, need)), 50),
     protein: [r(s.goalWeight * 1.2, 5), r(s.goalWeight * 1.6, 5)],
-    ...(modeOf(s, now) && s.menu ? { ...menuTargets(s.menu, modeOf(s, now)), menu: true } : {}), // manda el menú del nutricionista
+    ...(menu ? { ...menu, kcal: menu.kcal + extra, extra, menu: true } : {}), // manda el menú del nutricionista, más el extra de los días de deporte
   };
 }
 

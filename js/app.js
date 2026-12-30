@@ -120,6 +120,9 @@ const mood = (st) => (st.xp === 0 ? 'sleep' : st.active ? 'happy' : 'ok');
 
 // Lo que dice el dragón: siempre describe o anima, nunca reprocha.
 function speech(m, st, bs) {
+  const sp = S.sportDays[day]?.res, name = S.sport?.name.toLowerCase();
+  if (m.stage.index && sp) return { g: `¡Victoria! Lo he contado por toda la montaña.`, p: 'Perder también cansa las alas. Mañana, revancha.', j: `Buen rato de ${name}. Ahora toca recuperar.` }[sp];
+  if (m.stage.index && !st.active && L.sportOn(S, day)) return `Hoy hay ${name}. ¿Llevamos fruta?`;
   if (m.stage.index === 0) return m.activeDays ? `El huevo se mueve. ${m.stage.left === 1 ? 'Falta 1 día activo' : `Faltan ${m.stage.left} días activos`} para que nazca.` : 'El huevo está templado. Tres días activos lo harán eclosionar.';
   if (st.perfect) return 'Hoy no ha quedado nada por hacer. ¡Qué día!';
   if (st.active) return bs && !bs.dead && bs.hp <= 60 ? 'A la bestia de esta semana le queda muy poco.' : 'Buen trabajo. Hoy he crecido un poco.';
@@ -159,6 +162,7 @@ function viewToday(m, now) {
       ${S.healthOn ? `<button class="btn quiet wide" data-act="health" data-k="health">${icon('heart')}Traer de Salud</button>` : ''}
     </section>
     <section><div class="row"><h2>Comidas</h2><span class="muted num">${tot.n ? `${fmt.num(tot.kcal)}${nut ? ` de unas ${fmt.num(nut.kcal)}` : ''} kcal` : ''}</span></div>
+      ${viewSport()}
       ${viewMenu(plan, isToday)}
       <div class="two"><label class="btn quiet filebtn">${icon('camera')}Foto<input type="file" accept="image/*" data-ch="photo" data-k="photo"></label><button class="btn quiet" data-act="meal">${icon('pen')}Sin foto</button></div>
       ${meals.length ? `<div class="list">${meals.map((x) => `<button class="item" data-act="mealinfo" data-id="${x.id}"><span class="grow"><b>${esc(x.name)}</b><span class="muted small num">${slotOf(x, day) >= 0 ? `${SLOTS[slotOf(x, day)]}: ` : ''}${x.protein ? `${x.protein} g de proteína` : 'proteína sin estimar'}${x.veg ? `, ${x.veg} de fruta o verdura` : ''}</span></span><span class="mealend"><b class="num">${fmt.num(x.kcal)} kcal</b>${flameRow(x)}</span></button>`).join('')}</div>` : plan.length ? '' : '<p class="muted small">Haz una foto al plato o a la etiqueta del envase. Las misiones de proteína y de fruta y verdura se rellenan solas.</p>'}
@@ -232,9 +236,10 @@ function viewProgress(m, now) {
       <div><b class="num">${measures.length ? fmt.num(measures.at(-1)[1], 1) + ' cm' : 'Sin datos'}</b><span>cintura${measures.length > 1 ? ` (${signed(measures.at(-1)[1] - measures[0][1])} cm)` : ''}</span></div></section>
     <section><h2>Tu año en días</h2>${yearGrid(now)}<div class="legend"><span><i class="r" style="background:var(--ok);opacity:.55;width:10px;height:10px;border-radius:3px"></i>Activo</span><span><i class="r" style="background:var(--ok);width:10px;height:10px;border-radius:3px"></i>Perfecto</span></div></section>
     ${viewForecast(now)}
+    ${viewLeague()}
     ${viewHealth(now)}
     ${nut ? `<section><h2>Combustible diario</h2><div class="stats"><div><b class="num">${fmt.num(nut.kcal)} kcal</b><span>orientación al día</span></div><div><b class="num">${nut.protein[0]} a ${nut.protein[1]} g</b><span>de proteína</span></div></div>
-      <p class="muted small">${nut.menu ? `Es la media estimada de tu menú con ${L.modeOf(S, now)} comidas al día, sin contar el aceite. Por fórmula, mantendrías` : 'Estimación por fórmula: mantendrías'} tu peso con unas ${fmt.num(nut.maintain)} kcal. Si tienes una enfermedad o tomas medicación, consulta antes con tu médico.</p></section>` : ''}
+      <p class="muted small">${nut.menu ? `Es la media estimada de tu menú con ${L.modeOf(S, now)} comidas al día, sin contar el aceite${nut.extra ? `, más ${fmt.num(nut.extra)} kcal porque hoy hay ${esc(S.sport.name.toLowerCase())}` : ''}. Por fórmula, mantendrías` : 'Estimación por fórmula: mantendrías'} tu peso con unas ${fmt.num(nut.maintain)} kcal. Si tienes una enfermedad o tomas medicación, consulta antes con tu médico.</p></section>` : ''}
     <section><h2>Para tu nutricionista</h2><p class="muted small">Un enlace con todo lo que has comido en una semana y tus hábitos, listo para enviar.</p><button class="btn quiet" data-act="report">Preparar informe</button></section>
     <section><h2>Historial</h2><div class="list">${hist.map((p) => `<button class="item" data-act="weigh" data-date="${p.date}"><span class="grow">${esc(fmt.week(p.date))}</span><b class="num">${kg(p.weight)}</b></button>`).join('')}</div>
       <button class="btn quiet" data-act="weigh" data-date="${now}" data-pick="1">Añadir otro día</button></section></main>`;
@@ -279,6 +284,8 @@ function viewSettings() {
     <section><h2>Planes para momentos difíciles</h2><p class="muted small">Decide ahora qué harás después. Los verás al pulsar «Tengo un antojo».</p>
       ${S.plans.length ? `<div class="list">${S.plans.map((p, i) => `<div class="item"><span class="grow"><b>Si ${esc(p.if)}</b><span class="muted">entonces ${esc(p.then)}</span></span><button class="close" data-act="delplan" data-n="${i}" aria-label="Borrar plan">${icon('x')}</button></div>`).join('')}</div>` : ''}
       <button class="btn quiet" data-act="newplan">Añadir un plan</button></section>
+    <section><h2>Tu deporte</h2><p class="muted small">${S.sport ? `${esc(S.sport.name)}, ${S.sport.week.length} ${S.sport.week.length === 1 ? 'día fijo' : 'días fijos'} por semana.` : 'Dile a Cumbre qué días juegas o entrenas y te propondrá qué comer antes y después.'}</p><button class="btn quiet" data-act="sport">${S.sport ? 'Cambiar' : 'Añadir mi deporte'}</button></section>
+    <section><h2>Sobre ti</h2><p class="muted small">Altura, edad, sexo y actividad, para calcular tu gasto.</p><button class="btn quiet" data-act="profile">Revisar</button></section>
     <section><h2>Objetivo</h2><button class="btn quiet" data-act="goal">Cambiar peso o fecha</button></section>
     <section><h2>Tus datos</h2><p class="muted small">Se guardan solo en este dispositivo. ${S.lastBackup ? `Última copia: ${fmt.long(S.lastBackup)}.` : 'Aún no has hecho ninguna copia.'}</p>
       <button class="btn quiet" data-act="export">Guardar copia</button><button class="btn quiet" data-act="import">Restaurar copia</button>
@@ -305,7 +312,7 @@ function renderOnboarding() {
     <div class="two"><label class="f">Altura (cm)<input name="height" inputmode="numeric" autocomplete="off" value="${v('height')}"></label><label class="f">Edad<input name="age" inputmode="numeric" autocomplete="off" value="${v('age')}"></label></div>
     <label class="f">Fecha de cumbre<input type="date" name="goalDate" value="${v('goalDate')}"></label>
     <label class="f">Sexo, para estimar calorías<select name="sex"><option value="">Prefiero no decirlo</option><option value="m">Hombre</option><option value="f">Mujer</option></select></label>
-    <label class="f">Actividad habitual<select name="activity"><option value="1.2">Casi siempre sentado</option><option value="1.375" selected>Algo de movimiento</option><option value="1.55">Entreno 3 a 5 días por semana</option></select></label>
+    <label class="f">Actividad habitual<select name="activity">${activities(1.375)}</select></label>
     <div id="verdict" role="status"></div>
     <button class="btn wide">Empezar la subida</button>
     <button type="button" class="link" data-act="import">Tengo una copia guardada</button>
@@ -561,7 +568,7 @@ function healthGuide() {
 function menuRows() {
   const n = S.menu && day >= S.menu.since ? L.modeOf(S, day) : null; if (!n) return [];
   const all = S.meals[day] || [];
-  return dayPlan(S.menu, n, day, S.picks[day]).map((p) => ({ ...p, meal: all.find((m) => m.mn && m.slot === p.slot), other: all.find((m) => !m.mn && slotOf(m, day) === p.slot) }));
+  return dayPlan(S.menu, n, day, S.picks[day]).map((p) => ({ ...p, meal: all.find((m) => m.mn && m.slot === p.slot), other: all.find((m) => !m.mn && !m.sp && slotOf(m, day) === p.slot) }));
 }
 function viewMenu(plan, isToday) {
   if (!plan.length) return '';
@@ -586,7 +593,7 @@ function weekSheet() {
 function viewForecast(now) {
   const f = L.menuForecast(S, now); if (!f) return '';
   return `<section><h2>¿Llego con este menú?</h2><div class="list">${f.map((x) => `<div class="item"><span class="grow"><b>${x.n} ${x.n === 1 ? 'comida' : 'comidas'} al día</b><span class="muted small">${x.perWeek > -0.05 ? 'No bajarías de peso' : x.fast ? 'Bajada demasiado rápida para mantenerla: coméntalo con tu nutricionista' : x.inTime ? `${kg(S.goalWeight)} hacia ${fmt.monthLong(x.eta)}, dentro de tu plazo` : x.eta ? `${kg(S.goalWeight)} hacia ${fmt.monthLong(x.eta)}, después de tu fecha` : `No llegaría a ${kg(S.goalWeight)} en dos años`}</span></span><b class="num">${signed(x.perWeek)} kg/sem.</b></div>`).join('')}</div>
-    <p class="muted small">Cálculo por fórmula con tu peso actual, siguiendo el menú todos los días y con 2 cucharadas de aceite. Al principio se nota más y luego se frena. Lo normal es ir algo más despacio: tu tendencia real manda.</p></section>`;
+    <p class="muted small">Cálculo por fórmula con tu peso actual, siguiendo el menú todos los días con 2 cucharadas de aceite${S.sport?.kcal && S.sport.week.length ? ` y ${fmt.num(S.sport.kcal)} kcal más los días de ${esc(S.sport.name.toLowerCase())}` : ''}. Al principio se nota más y luego se frena. Lo normal es ir algo más despacio: tu tendencia real manda.</p></section>`;
 }
 let pot = null;
 const potDish = () => dayPlan(S.menu, L.modeOf(S, day), day, S.picks[day]).find((p) => p.slot === pot.slot).dishes.find((d) => d.id === pot.id);
@@ -609,7 +616,7 @@ function eat(slot, id, opt) {
 let shopDays = 7;
 function shopList() {
   const now = L.today(), dates = Array.from({ length: shopDays }, (_, i) => L.addDays(now, i));
-  return shopping(S.menu, (d) => ({ n: L.modeOf(S, d), picks: S.picks[d] }), dates, (d, slot) => d === now && (S.meals[d] || []).some((m) => slotOf(m, d) === slot));
+  return shopping(S.menu, (d) => ({ n: L.modeOf(S, d), picks: S.picks[d] }), dates, (d, slot) => d === now && (S.meals[d] || []).some((m) => !m.sp && slotOf(m, d) === slot));
 }
 function shopSheet() {
   const list = shopList(), top = $('.sheet')?.scrollTop;
@@ -640,6 +647,42 @@ async function loadMenu(file) {
     ${newMenu.modes.map((m) => `<details class="menuopt" ${m.n === newMenu.mode ? 'open' : ''}><summary><b>${m.n} ${m.n === 1 ? 'comida' : 'comidas'}</b><span class="muted num">unas ${fmt.num(menuTargets(newMenu, m.n).kcal)} kcal al día</span></summary>
       ${m.meals.map((x) => `<h3>${SLOTS[x.slot]}</h3><ul>${x.dishes.map((d) => `<li><b>${esc(d.name)}</b><span class="muted small">${d.items.map((i) => `${esc(i.n)} ${esc(i.q ? amount({ q: i.q, unit: i.u || 'ud' }) : '')}`).join(', ')}</span></li>`).join('')}</ul>`).join('')}</details>`).join('')}
     <button class="btn wide" data-act="menusave">Guardar menú</button>`);
+}
+
+// ---------- deporte ----------
+const WD = ['L', 'M', 'X', 'J', 'V', 'S', 'D'], WDL = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+// Antes: fácil de digerir. Después: repone energía, además de la proteína del menú.
+const FUEL = {
+  a: [['Plátano y yogur', 150, 6, 1], ['Tostada con miel', 150, 4, 0], ['Dos mandarinas y una tostada', 160, 4, 1]],
+  d: [['Ración extra de arroz o pasta', 150, 4, 0], ['Patata extra', 150, 4, 0], ['Vaso de leche y fruta', 190, 9, 1]],
+};
+const activities = (v) => [[1.2, 'Casi siempre sentado'], [1.375, 'Algo de movimiento'], [1.55, 'Deporte 3 a 6 días por semana']].map(([k, t]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${t}</option>`).join('');
+function viewSport() {
+  if (!S.sport || day < S.sport.since) return '';
+  const name = esc(S.sport.name.toLowerCase()), res = S.sportDays[day]?.res, all = S.meals[day] || [], extra = L.sportExtra(S, day);
+  if (!L.sportOn(S, day)) return `<button class="btn quiet wide" data-act="sporton" data-k="sport">${icon('bolt')}Hoy hay ${name}</button>`;
+  const row = (k, t) => { const m = all.find((x) => x.sp === k); return `<div class="fuel"><h4>${t}</h4>${m ? `<button class="fed" data-act="mealinfo" data-id="${m.id}">${icon('check')}${esc(m.name)}</button>` : `<div class="chips">${FUEL[k].map((x, i) => `<button data-act="fuel" data-id="${k}" data-n="${i}">${x[0]}</button>`).join('')}</div>`}</div>`; };
+  return `<div class="card pot"><div class="row"><h3>${day === L.today() ? 'Hoy hay' : 'Hubo'} ${name}</h3>${extra ? `<span class="muted num">+${fmt.num(extra)} kcal</span>` : ''}</div>
+    ${row('a', '1 o 2 horas antes')}${row('d', 'Después')}
+    ${res ? `<div class="row"><span>${{ g: 'Partido ganado', p: 'Partido perdido', j: 'Jugado' }[res]}</span><button class="link" data-act="sportundo">Deshacer</button></div>` : `<div class="three">${[['g', 'Ganado'], ['p', 'Perdido'], ['j', 'Jugado']].map(([k, t]) => `<button class="btn quiet" data-act="played" data-id="${k}" data-k="pl-${k}">${t}</button>`).join('')}</div><button class="link" data-act="sportoff">Hoy no juego</button>`}</div>`;
+}
+function viewLeague() {
+  const x = L.sportSummary(S); if (!S.sport || !x.played) return '';
+  return `<section><h2>Tu ${esc(S.sport.name.toLowerCase())}</h2><div class="stats"><div><b class="num">${x.played}</b><span>${x.played === 1 ? 'día jugado' : 'días jugados'}</span></div>${x.won + x.lost ? `<div><b class="num">${x.won} de ${x.won + x.lost}</b><span>partidos ganados</span></div>` : ''}</div></section>`;
+}
+function sportSheet() {
+  const x = S.sport || { name: 'Pádel', kcal: 300, week: [] };
+  open('Tu deporte', `<form class="form" id="sport" novalidate><label class="f">Deporte<input name="n" maxlength="30" autocomplete="off" value="${esc(x.name)}"></label>
+    <fieldset class="days"><legend>Días en que sueles jugar</legend>${WD.map((t, i) => `<label><input type="checkbox" name="d" value="${i}" aria-label="${WDL[i]}" ${x.week.includes(i) ? 'checked' : ''}><span aria-hidden="true">${t}</span></label>`).join('')}</fieldset>
+    <label class="f">Comida extra esos días (kcal)<input name="k" inputmode="numeric" autocomplete="off" maxlength="4" value="${x.kcal}"></label>
+    <p class="muted small">Unas 300 kcal van bien para hora y media de juego. Se suman a la orientación de tu menú. Sin menú no se suman, porque el deporte ya entra en tu nivel de actividad.</p>
+    <p class="err" role="alert"></p><button class="btn wide">Guardar</button>${S.sport ? '<button type="button" class="btn danger" data-act="sportdel">Quitar</button>' : ''}</form>`);
+}
+function profileSheet() {
+  const p = S.profile;
+  open('Sobre ti', `<form class="form" id="profile" novalidate><div class="two"><label class="f">Altura (cm)<input name="height" inputmode="numeric" autocomplete="off" value="${p.height ?? ''}"></label><label class="f">Edad<input name="age" inputmode="numeric" autocomplete="off" value="${p.age ?? ''}"></label></div>
+    <label class="f">Sexo, para estimar calorías<select name="sex">${[['', 'Prefiero no decirlo'], ['m', 'Hombre'], ['f', 'Mujer']].map(([k, t]) => `<option value="${k}" ${p.sex === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label class="f">Actividad habitual<select name="activity">${activities(p.activity || 1.375)}</select></label><p class="err" role="alert"></p><button class="btn wide">Guardar</button></form>`);
 }
 
 // ---------- informe para el nutricionista ----------
@@ -748,6 +791,10 @@ const act = {
   },
   oil: () => { pot.oil = !pot.oil; dishSheet(); $('[data-act=oil]').focus({ preventScroll: true }); },
   swap: (b) => { pot.id = b.dataset.id; pot.off = firstOff(potDish()); $('.sheet').scrollTop = 0; dishSheet(); },
+  sport: sportSheet, profile: profileSheet, sportdel: () => { L.setSport(S, null); close(); commit('Deporte quitado'); },
+  sporton: () => { L.setSportDay(S, day, true); commit(); }, sportoff: () => { L.setSportDay(S, day, false); commit(); },
+  played: (b) => { L.playSport(S, day, b.dataset.id); commit({ g: '¡Partido ganado!', p: 'Partido jugado', j: 'Partido jugado' }[b.dataset.id]); }, sportundo: () => { L.undoSport(S, day); commit(); },
+  fuel: (b) => { const [name, kcal, protein, veg] = FUEL[b.dataset.id][+b.dataset.n]; L.addMeal(S, day, { name, kcal, protein, veg }).sp = b.dataset.id; commit(`${name}: ${fmt.num(kcal)} kcal`); },
   weekplan: weekSheet, pick: (b) => { L.pick(S, day, +b.dataset.slot, b.dataset.id); commit(); },
   shop: shopSheet, shopdays: (b) => { shopDays = +b.dataset.n; shopSheet(); }, shopclear: () => { S.pantry = []; save(); shopSheet(); },
   buyitem: (b) => { const k = b.dataset.id; S.pantry = S.pantry.includes(k) ? S.pantry.filter((x) => x !== k) : [...S.pantry, k]; save(); shopSheet(); },
@@ -832,6 +879,18 @@ const submit = {
   describe: (f) => { const t = f.t.value.trim(); if (t) analyse({ text: t }); },
   refine: (f) => { const t = f.t.value.trim(); if (t) analyse({ file: est.input.file, text: [est.input.text, t].filter(Boolean).join('. ') }); },
   dish: (f) => eat(pot.slot, pot.id, { off: pot.off, oil: pot.oil, detail: f.t.value }),
+  sport: (f) => {
+    const name = f.n.value.trim(), kcal = parseInt(f.k.value || '0', 10), week = [...f.querySelectorAll('[name=d]:checked')].map((x) => +x.value);
+    if (!name) return void ($('.err', f).textContent = 'Escribe qué deporte haces.');
+    if (!(kcal >= 0 && kcal <= 1000)) return void ($('.err', f).textContent = 'Escribe entre 0 y 1000 kcal.');
+    L.setSport(S, { name, kcal, week }, L.today()); close(); commit('Deporte guardado');
+  },
+  profile: (f) => {
+    const height = L.parseNum(f.height.value), age = L.parseNum(f.age.value), err = $('.err', f);
+    if (!(height >= 120 && height <= 230)) return void (err.textContent = 'Escribe una altura entre 120 y 230 cm.');
+    if (!(age >= 18 && age <= 100)) return void (err.textContent = 'Escribe una edad entre 18 y 100 años.');
+    S.profile = { ...S.profile, height, age, sex: f.sex.value, activity: +f.activity.value }; close(); commit('Datos actualizados');
+  },
   healthpaste: (f) => { const t = f.t.value; if (parseHealth(t, L.today()).read) healthPreview(t); else $('.err', f).textContent = 'No encuentro datos de Salud en ese texto.'; },
   editmeal: (f) => {
     const n = (v) => (v.trim() ? L.parseNum(v) : 0), kcal = n(f.k.value), protein = n(f.p.value), veg = n(f.v.value);

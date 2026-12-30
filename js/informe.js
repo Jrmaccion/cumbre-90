@@ -27,13 +27,14 @@ function view(r) {
   const a = analyse(r), f = findings(r, a), end = addDays(r.f, 6), stat = (v, t) => `<div><b>${v}</b><span>${t}</span></div>`;
   const src = r.b ? 'Menú pautado (estimación)' : 'Orientación de la app';
   const facts = [
+    a.sport && r.s && [`Días con ${esc(r.s.toLowerCase())}`, `${a.sport} de 7`],
     a.steps != null && ['Pasos al día', num(a.steps)], a.sleep != null && ['Sueño por noche', hm(a.sleep)],
     a.exercise != null ? ['Ejercicio en la semana', `${num(a.exercise)} min`] : a.trained ? ['Días con entreno o 30 min activos', `${a.trained} de 7`] : 0,
     a.water != null && ['Vasos de agua al día', num(a.water, 1)], a.kitchen && ['Días marcados sin picar tras la cena', `${a.kitchen} de 7`], a.cravings && ['Antojos superados', a.cravings],
   ].filter(Boolean);
   const day = (d) => `<section class="day"><div class="dayhead"><h3>${esc(cap(wday(d.date)))}</h3><p>${d.n ? `<b>${num(d.kcal)} kcal</b>, ${d.protein ? `${num(d.protein)} g de proteína` : 'proteína sin estimar'}` : 'Sin comidas apuntadas'}${d.open && d.n ? ' (día sin terminar)' : ''}</p></div>
     ${d.n ? `<table><thead><tr><th>Comida</th><th class="n">kcal</th><th class="n">Prot. (g)</th><th class="n">Fruta/verd.</th></tr></thead><tbody>${d.m.map((m, i) => [m, i]).sort((x, y) => (x[0][0] < 0 ? 9 : x[0][0]) - (y[0][0] < 0 ? 9 : y[0][0]) || x[1] - y[1]).map(([m]) => `<tr><td>${m[0] >= 0 || m[5] ? `<small>${[m[0] >= 0 && SLOTS[m[0]], m[5] && (m[5] === 2 ? 'del menú, con cambios' : 'del menú')].filter(Boolean).join(', ')}</small>` : ''}${esc(m[1])}</td><td class="n">${num(m[2])}</td><td class="n">${m[3] ? num(m[3]) : '–'}</td><td class="n">${m[4] ? num(m[4]) : '–'}</td></tr>`).join('')}</tbody></table>` : ''}
-    ${(() => { const x = [d.v && `Fruta y verdura: ${num(d.v)}`, d.w != null && `Peso: ${num(d.w, 1)} kg`, d.s != null && `${num(d.s)} pasos`, d.z != null && `Sueño: ${hm(d.z)}`, d.e != null ? `Ejercicio: ${num(d.e)} min` : d.t && 'Entreno o 30 min activos', d.a != null && `Agua: ${num(d.a)} vasos`].filter(Boolean); return x.length ? `<p class="extra">${x.join(' · ')}</p>` : ''; })()}</section>`;
+    ${(() => { const x = [d.v && `Fruta y verdura: ${num(d.v)}`, d.w != null && `Peso: ${num(d.w, 1)} kg`, d.s != null && `${num(d.s)} pasos`, d.j && r.s && esc(r.s), d.z != null && `Sueño: ${hm(d.z)}`, d.e != null ? `Ejercicio: ${num(d.e)} min` : d.t && 'Entreno o 30 min activos', d.a != null && `Agua: ${num(d.a)} vasos`].filter(Boolean); return x.length ? `<p class="extra">${x.join(' · ')}</p>` : ''; })()}</section>`;
   document.title = `Informe semanal, ${long(r.f)} a ${long(end)}`;
   return `${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '<a class="back" href="./">Volver a Cumbre</a>' : ''}
     <header><h1>Informe semanal${r.n ? ` de ${esc(r.n)}` : ''}</h1><p>Del ${long(r.f)} al ${full(end)}</p></header>
