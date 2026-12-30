@@ -71,7 +71,8 @@ Un duelo de pádel de 2 minutos y medio como máximo. El dragón corre solo; qui
 
 Todos valen siempre. Cada bestia tiene un punto débil (la estrella en la bandeja de gestos) y, si se repite golpe, acaba leyéndolo.
 
-- **Golpe especial:** sale solo cada tres golpes.
+- **Al hueco:** el círculo del suelo es la zona que cubre la bestia, mayor en las difíciles. Si la bola cae fuera, el especial carga el doble.
+- **Golpe especial:** sale solo cuando la carga se llena: cuatro golpes, o dos al hueco.
 - **Bola normal:** si se escapa, el cristal da otra oportunidad.
 - **Roja:** más rápida y sin segunda oportunidad.
 - **Globo:** el aro se cierra tras el cristal. Sale «por tres» y vale doble.

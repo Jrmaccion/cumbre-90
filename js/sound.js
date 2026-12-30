@@ -13,6 +13,7 @@ const SOUNDS = {
   hit: (q = 1) => { tone(420 + q * 90, 160, 0.09, 'triangle', 1); if (q === 2) tone(1180, 1180, 0.16, 'sine', 0.35, 0.02); },
   foe: () => tone(300, 120, 0.09, 'triangle', 0.7), floor: () => tone(170, 80, 0.06, 'sine', 0.6), wall: () => { tone(900, 640, 0.12, 'sine', 0.4); tone(1370, 1200, 0.1, 'sine', 0.2); },
   ready: () => { tone(520, 520, 0.1, 'sine', 0.5); tone(780, 780, 0.16, 'sine', 0.5, 0.08); }, power: () => { tone(130, 700, 0.3, 'sawtooth', 0.5); tone(260, 60, 0.35, 'square', 0.3, 0.05); },
+  gap: (n = 1) => { const f = 587 * 2 ** (n / 6); tone(f, f, 0.12, 'triangle', 0.6); tone(f * 1.5, f * 1.5, 0.2, 'sine', 0.5, 0.07); }, // sube de tono con cada hueco seguido
   whiff: () => tone(240, 120, 0.12, 'sine', 0.3), point: () => [523, 659, 784].forEach((f, i) => tone(f, f, 0.14, 'triangle', 0.6, i * 0.07)), lost: () => tone(240, 110, 0.35, 'triangle', 0.5),
   win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.22, 'triangle', 0.6, i * 0.1)),
 };

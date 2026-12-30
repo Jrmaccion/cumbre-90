@@ -41,14 +41,14 @@ test('todos los rivales y golpes: la bola no se escapa y el duelo acaba', () => 
   const all = new Set(); for (const r of D.RIVALS) for (const p of D.POWERS) for (const seed of [3, 77]) { const { g, seen } = duel(r.id, p.id, seed); seen.forEach((x) => all.add(x)); assert.ok(seen.has('point')); assert.ok(g.win ? D.stars(g) >= 1 : D.stars(g) === 0); }
   for (const k of ['power', 'red', 'lob', 'out', 'wall', 'floor', 'hit']) assert.ok(all.has(k), k);
 });
-test('sin jugar se pierde, y hay estrella por cada mérito', () => { const { g } = duel('golem', 'fire', 5, 0, false); assert.equal(g.win, false); assert.equal(D.stars({ win: true, glass: 3, low: 0 }), 3); assert.equal(D.stars({ win: true, glass: 0, low: -2 }), 1); });
+test('sin jugar se pierde, y hay estrella por cada mérito', () => { const { g } = duel('golem', 'fire', 5, 0, false); assert.equal(g.win, false); assert.equal(D.stars({ win: true, feats: D.FEATS, low: 0 }), 3); assert.equal(D.stars({ win: true, feats: 0, low: -2 }), 1); });
 test('siempre hay tiempo para reaccionar y para el cristal', () => {
   for (const r of D.RIVALS) for (const seed of [9, 21]) { let q = seed; const g = D.newDuel({ rival: r.id, rnd: () => (q = (q * 16807) % 2147483647) / 2147483647 }); let last = null, n = 0; while (g.state !== 'over' && n++ < 20000) { D.step(g, 1 / 60); const s = g.shot; if (s && s !== last) { last = s; assert.ok((s.a ?? s.b) > 0.45, `${r.id}: ${s.a ?? s.b}`); assert.equal(s.b == null, s.red); assert.equal(s.a == null, s.lob); if (s.b != null) assert.ok(s.end - s.b > 0.1); if (s.a != null && s.b != null) assert.ok(s.b - s.a > 0.3); } if (s && s.t >= (s.a ?? s.b)) D.swing(g, Math.sin(n), 0, ['drive', 'drop', 'lob'][n % 3]); } }
 });
 test('el ritmo decide el golpe, y con la pala cargada el especial sale solo', () => {
   const at = (when, wall, charge = 0) => { const g = D.newDuel({ rnd: () => 0.5 }); while (!g.shot) D.step(g, 1 / 240); g.charge = charge; const s = g.shot, to = (wall ? s.b : s.a) + when; while (g.shot === s && s.t < to) D.step(g, 1 / 240); return [D.swing(g, 1)[0], g]; };
   assert.equal(at(0)[0].q, 2); assert.equal(at(-0.1)[0].q, 1); assert.equal(at(-0.17)[0].q, 0); assert.equal(at(-0.3)[0].k, 'early'); assert.equal(at(-0.6)[0], undefined);
-  assert.equal(at(0)[1].charge, 1); assert.equal(at(0, false, 2)[0].ready, true); for (const wall of [false, true]) { const [e, g] = at(0, wall, D.CHARGE); assert.equal(e.k, 'power'); assert.equal(g.charge, 0); assert.equal(g.glass, 1); } // cargada, el especial sale solo
+  assert.equal(at(0)[1].charge, 1); assert.equal(at(0, false, D.CHARGE - 1)[0].ready, true); for (const wall of [false, true]) { const [e, g] = at(0, wall, D.CHARGE); assert.equal(e.k, 'power'); assert.equal(g.charge, 0); } // cargada, el especial sale solo
 });
 test('un gesto con prisa sale flojo una vez; dos seguidas, no', () => {
   const g = D.newDuel({ rnd: () => 0.5 }), wait = () => { while (!g.shot) D.step(g, 1 / 240); while (g.shot.t < g.shot.a - 0.3) D.step(g, 1 / 240); }; wait(); assert.equal(D.swing(g, 0)[0].k, 'early'); let e; while (!e) e = D.step(g, 1 / 240).find((x) => x.k === 'hit'); assert.equal(e.q, 0);
@@ -70,4 +70,12 @@ test('cada golpe va a su sitio, y el efecto gira sin cambiar de destino', () => 
 test('repetir golpe avisa a la bestia y cambiar la sorprende', () => {
   const think = (a, b) => { const g = D.newDuel({ rival: 'wolf', rnd: () => 0.5 }); for (const k of [a, b]) { g.foe.reach = 9; g.foe.wait = 0; while (!g.shot || g.shot.t < g.shot.a) D.step(g, 1 / 240); D.swing(g, 0, 0, k); } return g.foe.wait; };
   assert.ok(think('drive', 'drive') < think('drop', 'drive') * 0.5); assert.ok(think('drive', 'lob') > think('lob', 'drive')); for (const r of D.RIVALS) assert.ok(D.SHOTS.some((x) => x.id === r.weak) && r.tip);
+});
+test('premia mandarla donde la bestia no está, con el gesto ya terminado', () => {
+  const hit = (fx, dir, kind = 'drive', off = 0, after) => { const g = D.newDuel({ rnd: () => 0.5 }); while (!g.shot || g.shot.t < g.shot.a + off) D.step(g, 1 / 240); g.foe.x = fx; g.foe.vx = 0; const ev = [...D.swing(g, dir, 0, kind)]; after?.(g); for (let i = 0; i < 80; i++) ev.push(...D.step(g, 1 / 240)); return [ev.find((e) => e.k === 'gap'), g.charge, g]; };
+  assert.equal(hit(0.5, -1)[1], 2); assert.equal(hit(-0.8, -1)[1], 1); assert.equal(hit(0, 0, 'drop')[1], 2); assert.equal(hit(0, 0, 'lob')[1], 1); // lejos sí; encima, no
+  assert.equal(hit(0.5, -1, 'drive', 0.16)[0], undefined); // floja, no
+  assert.equal(hit(-0.8, -1, 'drive', 0, (g) => { D.step(g, 0.05); D.bend(g, 1); })[1], 2); // cuenta adónde acaba el dedo
+  const e = hit(0.5, -1)[0], [, , g] = hit(0.5, -1); g.foe.v = 0; let f; while (!f) f = D.step(g, 1 / 240).find((x) => x.k === 'floor'); assert.ok(Math.abs(f.x - e.x) < 0.03 && Math.abs(f.z - e.z) < 0.03); // el premio sale donde bota
+  for (let i = 1; i < D.RIVALS.length; i++) assert.ok(D.RIVALS[i].cover > D.RIVALS[i - 1].cover);
 });
