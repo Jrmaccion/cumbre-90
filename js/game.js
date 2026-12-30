@@ -120,7 +120,7 @@ export function openCourt(o) {
   function bat(x, y, size, angle, col) { c.save(); c.translate(x, y); c.rotate(angle); c.scale(size, size); c.fillStyle = '#33200A'; rr(-3, 14, 6, 17, 3); c.fill(); c.fillStyle = col; c.beginPath(); c.ellipse(0, 0, 14, 17, 0, 0, 7); c.fill(); c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 2; c.stroke(); c.fillStyle = 'rgba(0,0,0,.4)'; for (const [a, b] of [[0, 0], [-6, 0], [6, 0], [0, -7], [0, 7], [-4, -5], [4, 5], [4, -5], [-4, 5]]) { c.beginPath(); c.arc(a, b, 1.3, 0, 7); c.fill(); } c.restore(); }
   // ---- cuerpos con peso: todo lo que se mueve va con muelles, nada salta de un sitio a otro ----
   const pull = (o, key, to, k, d, dt) => { const v = `v${key}`; o[v] = (o[v] || 0) + ((to - o[key]) * k - (o[v] || 0) * d) * dt; o[key] += o[v] * dt; };
-  const body = (x, y) => ({ x, y, rot: 0, fat: 0, ox: 0, oy: 0, step: 0 });
+  const body = (x, y) => ({ x, y, side: 1, rot: 0, fat: 0, ox: 0, oy: 0, step: 0 });
   const squish = (v) => { if (jelly && !calm()) jelly.vs = v; };
   // El golpe: la pala está en la bola y sigue su camino hacia donde se manda.
   function strike(m, q, dir, power = 1) {
