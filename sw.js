@@ -1,7 +1,7 @@
 // Red primero (para recibir versiones nuevas) y caché si no hay conexión o tarda.
-const CACHE = 'cumbre-v3';
+const CACHE = 'cumbre-v4';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/logic.js', 'js/scene.js', 'js/chart.js',
-  'js/world.js', 'js/art.js', 'js/ai.js', 'fonts/grenze-gotisch-600.woff2',
+  'js/world.js', 'js/art.js', 'js/ai.js', 'js/health.js', 'fonts/grenze-gotisch-600.woff2',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

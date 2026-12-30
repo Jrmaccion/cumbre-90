@@ -22,6 +22,17 @@ Vale el plato o la etiqueta de un envase, y siempre puedes corregir la cifra. Es
 
 Las webs de `TU-USUARIO.github.io` comparten almacenamiento: otra página tuya en ese dominio podría leer la clave.
 
+## Datos de la app Salud
+
+Una web no puede leer Salud, así que lo hace un atajo del iPhone: copia los datos y Cumbre los importa con **Traer de Salud**. La guía está en **Ajustes > Preparar el atajo**. Cada línea copiada tiene este formato, con fechas ISO 8601:
+
+```text
+pasos|2027-01-15T00:00:00+01:00|2027-01-16T00:00:00+01:00|8234
+sueno|2027-01-14T23:40:00+01:00|2027-01-15T01:10:00+01:00|Profundo
+```
+
+Datos admitidos: `pasos`, `sueno`, `peso`, `ejercicio`, `energia`, `pulso`, `grasa`, `cintura` y `agua`. La importación nunca rebaja una misión ni pisa un peso apuntado a mano.
+
 ## Cómo se juega
 
 | Acción | XP |
@@ -54,6 +65,7 @@ npm test
 - `js/app.js`: pantallas y acciones
 - `js/world.js`: lugares, bestias, reliquias y tienda
 - `js/ai.js`: estimación de comidas
+- `js/health.js`: importación desde Salud
 - `js/scene.js`, `js/art.js`, `js/chart.js`: montaña, criaturas y gráfica
 - `js/vendor/anthropic.js`: SDK oficial `@anthropic-ai/sdk` 1.25.0 empaquetado con esbuild para navegador
 - `sw.js`: uso sin conexión. Si añades archivos, inclúyelos en `FILES` y cambia el número de `CACHE`

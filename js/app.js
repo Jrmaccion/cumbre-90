@@ -3,6 +3,7 @@ import { scene, placeClimber } from './scene.js';
 import { weightChart, bindChart } from './chart.js';
 import { dragon, beast, chest } from './art.js';
 import { REGIONS, RELICS, SHOP } from './world.js';
+import { METRICS, parseHealth, applyHealth, healthSummary } from './health.js';
 import { estimate, getAI, setAI, MODELS, AIError } from './ai.js';
 
 const KEY = 'cumbre.v1';
@@ -41,6 +42,7 @@ const P = {
   today: '<path d="m3 19 6-10 4 6 2-3 6 7ZM16 6h0"/>', chart: '<path d="M4 5v15h16M7 9l4 5 3-2 5 4"/>',
   route: '<path d="M6 21V4l11 4-11 4"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   shield: '<path d="M12 3 5 6v6c0 5 3 7.5 7 9 4-1.5 7-4 7-9V6Z"/>', crown: '<path d="m4 8 4 4 4-7 4 7 4-4-2 11H6Z"/>',
+  heart: '<path d="M12 20C5 15 3 12 3 8.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 9 1.5C21 12 19 15 12 20Z"/>',
   coin: '<circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10h4M9.5 14h5"/>', camera: '<path d="M4 8h4l2-3h4l2 3h4v11H4Z"/><circle cx="12" cy="13" r="3.5"/>',
   pen: '<path d="m5 19 1-4L16 5l3 3L9 18Z"/>', chest: '<path d="M4 11V9a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2M4 11h16v8H4ZM12 10v4"/>', sword: '<path d="M20 4 9 15M20 4h-4L7 13l4 4 9-9ZM5 14l5 5M7 17l-3 3"/>',
   dragon: '<path d="M5 20c0-7 2-9 5-10L8 4l5 4c5 0 7 3 7 6l-5 1c0 3 1 4 1 5ZM14 11h0"/>',
@@ -116,7 +118,7 @@ const mood = (st) => (st.xp === 0 ? 'sleep' : st.active ? 'happy' : 'ok');
 function speech(m, st, bs) {
   if (m.stage.index === 0) return m.activeDays ? `El huevo se mueve. ${m.stage.left === 1 ? 'Falta 1 día activo' : `Faltan ${m.stage.left} días activos`} para que nazca.` : 'El huevo está templado. Tres días activos lo harán eclosionar.';
   if (st.perfect) return 'Hoy no ha quedado nada por hacer. ¡Qué día!';
-  if (st.active) return bs && !bs.dead && bs.hp <= 60 ? `Al ${bs.name} le queda muy poco.` : 'Buen trabajo. Hoy he crecido un poco.';
+  if (st.active) return bs && !bs.dead && bs.hp <= 60 ? 'A la bestia de esta semana le queda muy poco.' : 'Buen trabajo. Hoy he crecido un poco.';
   if (st.xp) return 'Me he despertado. ¿Seguimos?';
   if (m.streak.cur === 0 && m.activeDays) return 'Te guardaba el sitio. Empezamos con algo pequeño.';
   return 'Zzz… Despiértame contándome tu día.';
@@ -150,6 +152,7 @@ function viewToday(m, now) {
         <div><h2>${dragonName()}</h2><p>${esc(speech(m, st, bs))}</p></div></div>
       ${chests.length ? `<button class="btn wide gold" data-act="chest">${icon('chest')}${chests.length > 1 ? `Abrir ${chests.length} cofres` : 'Abrir el cofre del día'}</button>` : ''}
       ${pending ? `<button class="btn wide" data-act="ritual">${icon('flame')}Contar mi día</button>` : ''}
+      ${S.healthOn ? `<button class="btn quiet wide" data-act="health" data-k="health">${icon('heart')}Traer de Salud</button>` : ''}
     </section>
     <section><div class="row"><h2>Comidas</h2><span class="muted num">${tot.n ? `${fmt.num(tot.kcal)}${nut ? ` de unas ${fmt.num(nut.kcal)}` : ''} kcal` : ''}</span></div>
       <div class="two"><label class="btn quiet filebtn">${icon('camera')}Foto<input type="file" accept="image/*" data-ch="photo" data-k="photo"></label><button class="btn quiet" data-act="meal">${icon('pen')}Sin foto</button></div>
@@ -221,6 +224,7 @@ function viewProgress(m, now) {
       <div><b class="num">${rv.now.steps == null ? 'Sin datos' : fmt.num(rv.now.steps)}</b><span>pasos de media${rv.before.steps ? ` (antes ${fmt.num(rv.before.steps)})` : ''}</span></div>
       <div><b class="num">${measures.length ? fmt.num(measures.at(-1)[1], 1) + ' cm' : 'Sin datos'}</b><span>cintura${measures.length > 1 ? ` (${signed(measures.at(-1)[1] - measures[0][1])} cm)` : ''}</span></div></section>
     <section><h2>Tu año en días</h2>${yearGrid(now)}<div class="legend"><span><i class="r" style="background:var(--ok);opacity:.55;width:10px;height:10px;border-radius:3px"></i>Activo</span><span><i class="r" style="background:var(--ok);width:10px;height:10px;border-radius:3px"></i>Perfecto</span></div></section>
+    ${viewHealth(now)}
     ${nut ? `<section><h2>Combustible diario</h2><div class="stats"><div><b class="num">${fmt.num(nut.kcal)} kcal</b><span>orientación al día</span></div><div><b class="num">${nut.protein[0]} a ${nut.protein[1]} g</b><span>de proteína</span></div></div>
       <p class="muted small">Estimación por fórmula: mantendrías tu peso con unas ${fmt.num(nut.maintain)} kcal. Si tienes una enfermedad o tomas medicación, consulta antes con tu médico.</p></section>` : ''}
     <section><h2>Historial</h2><div class="list">${hist.map((p) => `<button class="item" data-act="weigh" data-date="${p.date}"><span class="grow">${esc(fmt.week(p.date))}</span><b class="num">${kg(p.weight)}</b></button>`).join('')}</div>
@@ -257,6 +261,8 @@ function viewSettings() {
       </div><button class="btn quiet" data-act="newhabit">Crear misión propia</button></section>
     <section><h2>Calcular calorías con foto</h2><p class="muted small">${getAI() ? 'Activado. Tus fotos se envían a Claude (Anthropic) para analizarlas y la app no las guarda.' : 'Necesita una clave propia de la API de Claude. Sin ella puedes apuntar comidas a mano.'}</p>
       <button class="btn quiet" data-act="ai">${getAI() ? 'Cambiar o quitar la clave' : 'Activar'}</button></section>
+    <section><h2>Datos de Salud del iPhone</h2><p class="muted small">Un atajo lee tus pasos, sueño, peso y más, y Cumbre los importa con un toque.</p>
+      ${S.healthOn ? '' : '<button class="btn quiet" data-act="healthguide">Preparar el atajo</button>'}<button class="btn quiet" data-act="health">Traer de Salud</button>${S.healthOn ? '<button class="link" data-act="healthguide">Ver cómo se hace el atajo</button>' : ''}</section>
     <section><h2>Recordatorio diario</h2><p class="muted small">Añade un aviso a tu calendario a la hora en que te venga mejor contar el día.</p><div class="two"><input type="time" id="remind" value="21:15" aria-label="Hora del recordatorio"><button class="btn quiet" data-act="remind">Añadir aviso</button></div></section>
     <section><h2>Planes para momentos difíciles</h2><p class="muted small">Decide ahora qué harás después. Los verás al pulsar «Tengo un antojo».</p>
       ${S.plans.length ? `<div class="list">${S.plans.map((p, i) => `<div class="item"><span class="grow"><b>Si ${esc(p.if)}</b><span class="muted">entonces ${esc(p.then)}</span></span><button class="close" data-act="delplan" data-n="${i}" aria-label="Borrar plan">${icon('x')}</button></div>`).join('')}</div>` : ''}
@@ -484,6 +490,59 @@ async function remind() {
   try { await shareFile(new File([ics], 'cumbre-recordatorio.ics', { type: 'text/calendar' })); } catch (e) { if (e.name !== 'AbortError') toast('No se ha podido crear el aviso.'); }
 }
 
+// ---------- Salud del iPhone ----------
+const hm = (h) => { const t = Math.round(h * 60); return `${Math.floor(t / 60)} h ${t % 60} min`; };
+function viewHealth(now) {
+  const h = healthSummary(S, now), box = (v, t) => `<div><b class="num">${v}</b><span>${t}</span></div>`;
+  const rows = [
+    h.sleep != null && box(hm(h.sleep), 'sueño medio, últimos 7 días'),
+    h.exercise != null && box(`${fmt.num(h.exercise)} min`, 'de ejercicio en 7 días (meta: 150)'),
+    h.kcal != null && box(`${fmt.num(h.kcal)} kcal`, 'activas al día, según tu reloj o móvil'),
+    h.pulse && box(`${fmt.num(h.pulse.now)} lpm`, `pulso en reposo${h.pulse.change != null ? ` (${h.pulse.change > 0 ? '+' : ''}${fmt.num(h.pulse.change)} desde el inicio)` : ''}`),
+    h.fat && box(`${fmt.num(h.fat.now, 1)} %`, `grasa corporal${h.fat.change != null ? ` (${signed(h.fat.change)} desde el inicio)` : ''}`),
+  ].filter(Boolean);
+  return rows.length ? `<section><h2>Desde Salud</h2><div class="stats">${rows.join('')}</div></section>` : '';
+}
+let healthText = '';
+async function healthStart() {
+  let t = '';
+  try { t = await navigator.clipboard.readText(); } catch { /* sin permiso: se pega a mano */ }
+  if (t && parseHealth(t, L.today()).read) return healthPreview(t);
+  healthPaste(t ? 'Lo que hay copiado no viene del atajo. Ejecútalo y vuelve a intentarlo.' : '');
+}
+function healthPaste(msg) {
+  open('Traer de Salud', `<p>Ejecuta el atajo y pega aquí lo que copia.</p><form class="form" id="healthpaste"><label class="f">Datos del atajo<textarea name="t" rows="5" autocomplete="off" spellcheck="false"></textarea></label><p class="err" role="alert">${msg}</p><button class="btn wide">Leer datos</button><button type="button" class="link" data-act="healthguide">Aún no tengo el atajo</button></form>`);
+}
+const CH = { steps: (v) => `${fmt.num(v)} pasos`, move: () => 'Entreno o 30 min activos', sleep: () => '7 horas de sueño', water: (v) => `${v} vasos de agua`, weight: (v) => `Peso: ${kg(v)}`, waist: (v) => `Cintura: ${fmt.num(v, 1)} cm` };
+function healthPreview(t) {
+  healthText = t;
+  const p = parseHealth(t, L.today()), all = applyHealth(structuredClone(S), p, L.today());
+  const by = new Map(); all.filter((c) => CH[c.kind]).forEach((c) => by.set(c.date, [...(by.get(c.date) || []), CH[c.kind](c.value)]));
+  const extra = all.length - [...by.values()].flat().length;
+  if (!all.length) return open('Todo al día', '<p>He leído los datos y no hay nada nuevo que añadir.</p><button class="btn wide" data-act="close">Vale</button>');
+  open('Esto es lo nuevo', `${by.size ? `<div class="list">${[...by].reverse().map(([d, x]) => `<div class="item"><span class="grow"><b>${d === L.today() ? 'Hoy' : esc(fmt.week(d))}</b><span class="muted small">${x.join('. ')}</span></span></div>`).join('')}</div>` : ''}
+    ${extra ? `<p class="small muted">${extra === 1 ? 'Un dato más' : `${extra} datos más`} para la pestaña Progreso.</p>` : ''}
+    ${p.loose ? '<p class="note">Hay varios registros por día en los pasos, el ejercicio, la energía o el agua. Pon «Agrupar por: Día» en el atajo: si no, el total puede salir mal.</p>' : ''}
+    ${p.bad ? `<p class="small muted">${p.bad === 1 ? 'No he entendido una línea' : `No he entendido ${p.bad} líneas`} y no se importará.</p>` : ''}
+    <button class="btn wide" data-act="healthsave">Añadir</button><p class="muted small">Lo que hayas apuntado tú no se pisa. Compara los pasos con la app Salud la primera vez.</p>`);
+}
+function healthGuide() {
+  const copy = (t) => `<button class="chip" data-act="copy" data-t="${esc(t)}">${esc(t)}</button>`;
+  open('Preparar el atajo', `<p>Se hace una vez. Empieza solo con los pasos, comprueba que funciona y añade el resto después. Los nombres pueden variar un poco según tu versión de iOS.</p>
+    <h3>1. Un bloque para los pasos</h3><p>En la app Atajos, crea uno nuevo llamado «Salud para Cumbre» y añade:</p>
+    <ol class="steps"><li><b>Buscar muestras de salud.</b> Tipo: Pasos. Fecha de inicio: en los últimos 7 días. Agrupar por: Día. Rellenar los que faltan: no.</li>
+      <li><b>Repetir con cada uno</b>, usando esas muestras. Las dos acciones siguientes van dentro.</li>
+      <li><b>Texto</b>, con cuatro partes separadas por barras: ${copy('pasos|')} Fecha de inicio <b>|</b> Fecha de finalización <b>|</b> Valor. Las tres últimas son la variable «Ítem repetido»: tócala para elegir qué dato muestra, y pon las fechas en formato ISO 8601 con hora.</li>
+      <li><b>Añadir a variable</b>, con el nombre ${copy('Datos')}.</li></ol>
+    <h3>2. El final</h3><p>Fuera de la repetición, y siempre lo último:</p><ol class="steps"><li><b>Combinar texto:</b> la variable Datos, con líneas nuevas.</li><li><b>Copiar al portapapeles.</b></li></ol>
+    <p>Ejecútalo, da permiso para leer Salud y toca «Traer de Salud» aquí.</p>
+    <h3>3. Más datos</h3><p>Repite el bloque antes del final, cambiando el tipo y la primera palabra. En los que no se agrupan, deja «Agrupar por» en ninguno.</p>
+    <div class="list">${METRICS.slice(1).map((m) => `<div class="item"><span class="grow"><b>${m.type}</b><span class="muted small">${m.group ? 'Agrupar por día' : 'Sin agrupar'}</span></span>${copy(`${m.key}|`)}</div>`).join('')}</div>
+    <p class="muted small">El ejercicio y el pulso suelen necesitar un Apple Watch. Si un dato no existe en tu Salud, no lo añadas.</p>
+    <h3>4. Para no olvidarlo</h3><p>En Atajos, la pestaña Automatización puede ejecutarlo cada noche a una hora. El iPhone tiene que estar desbloqueado: bloqueado, no deja leer Salud.</p>
+    <button class="btn wide" data-act="health">Probar ahora</button>`);
+}
+
 async function exportData() {
   const name = `cumbre-${L.today()}.json`, prev = S.lastBackup;
   S.lastBackup = L.today();
@@ -543,6 +602,9 @@ const act = {
   sos: sosSheet,
   craved: () => { const d = L.today(); L.addCraving(S, d); const x = S.days[d].c <= L.MAX_CRAVINGS_XP; close(); commit(x ? `Antojo superado: +${L.XP.craving} XP` : 'Antojo superado'); },
   range: (b) => { range = b.dataset.id; render(); },
+  health: healthStart, healthguide: healthGuide,
+  healthsave: () => { applyHealth(S, parseHealth(healthText, L.today()), L.today()); S.healthOn = true; healthText = ''; close(); commit('Datos de Salud añadidos'); },
+  copy: async (b) => { try { await navigator.clipboard.writeText(b.dataset.t); b.textContent = 'Copiado'; } catch { b.textContent = 'Escríbelo a mano'; } setTimeout(() => { b.textContent = b.dataset.t; }, 1400); },
   close, export: exportData, import: importData,
   skip: () => { step = 1; render(); scrollTo(0, 0); },
   safedate: (b) => { const f = b.closest('form'); f.goalDate.value = b.dataset.date; verdict(f, f.id === 'goal' ? goalBase() : undefined); },
@@ -610,6 +672,7 @@ const submit = {
   name: (f) => { if (f.n) S.dragon = f.n.value.trim() || S.dragon || 'Brasa'; close(); commit(f.n ? `Hola, ${S.dragon}` : ''); },
   describe: (f) => { const t = f.t.value.trim(); if (t) analyse({ text: t }); },
   refine: (f) => { const t = f.t.value.trim(); if (t) analyse({ file: est.input.file, text: [est.input.text, t].filter(Boolean).join('. ') }); },
+  healthpaste: (f) => { const t = f.t.value; if (parseHealth(t, L.today()).read) healthPreview(t); else $('.err', f).textContent = 'No encuentro datos de Salud en ese texto.'; },
   editmeal: (f) => {
     const n = (v) => (v.trim() ? L.parseNum(v) : 0), kcal = n(f.k.value), protein = n(f.p.value), veg = n(f.v.value);
     if (!(kcal <= 5000 && protein <= 300 && veg <= 10)) return void ($('.err', f).textContent = 'Revisa las cifras: hasta 5000 kcal, 300 g de proteína y 10 raciones.');

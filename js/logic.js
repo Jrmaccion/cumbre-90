@@ -51,7 +51,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
     v: 1, start, startWeight, goalWeight, goalDate, profile,
     habits: structuredClone(habits),
     weights: { [start]: startWeight },
-    waist: {}, days: {}, meals: {}, weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
+    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
     rewards: {}, plans: [], seen: [], lastBackup: null,
   };
 }
@@ -59,6 +59,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
 // Añade lo que falte a datos guardados con una versión anterior.
 export function upgrade(s) {
   if (!s || typeof s !== 'object') return s;
+  s.health ??= {}; s.healthOn ??= false;
   s.meals ??= {}; s.chests ??= {}; s.owned ??= []; s.equip ??= { color: 'ember', hat: null }; s.dragon ??= '';
   for (const w of Object.keys(s.weekly || {})) if (typeof s.weekly[w] !== 'object') delete s.weekly[w];
   return s;
@@ -74,6 +75,7 @@ export function isValidState(s) {
     && Array.isArray(s.plans) && s.plans.every((p) => obj(p) && typeof p.if === 'string' && typeof p.then === 'string')
     && Array.isArray(s.seen) && Array.isArray(s.habits) && s.habits.length
     && s.habits.every((h) => obj(h) && /^[\w-]+$/.test(h.id) && typeof h.name === 'string' && num(h.target) && h.target > 0 && ['number', 'count', 'check'].includes(h.type))
+    && obj(s.health) && Object.entries(s.health).every(([d, x]) => date(d) && obj(x) && Object.values(x).every(num))
     && obj(s.meals) && Object.entries(s.meals).every(([d, a]) => date(d) && Array.isArray(a) && a.every((m) => obj(m)
       && typeof m.name === 'string' && /^[\w-]+$/.test(m.id) && num(m.kcal) && num(m.protein) && num(m.veg)))
     && obj(s.chests) && Object.entries(s.chests).every(([d, c]) => date(d) && obj(c) && num(c.coins))
