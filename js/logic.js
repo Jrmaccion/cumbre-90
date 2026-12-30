@@ -4,8 +4,10 @@
 import { BEASTS, RELICS, STAGES, SHOP } from './world.js';
 import { cleanMenu, dishTotals, firstOff, menuHabits, menuTargets, modeFor, omitted } from './menu.js';
 
-export const XP = { weigh: 10, habit: 10, meal: 10, perfect: 20, craving: 15, menu: 20, beast: 100, camp: 150 };
-export const COINS = { beast: 60, camp: 100 };
+export const XP = { weigh: 10, habit: 10, meal: 10, perfect: 20, craving: 15, menu: 20, quest: 15, beast: 100, camp: 150 };
+export const COINS = { beast: 60, camp: 100, reto: 30 };
+export const MAX_QUESTS_XP = 2; // aventuras con puntos al día
+export const MAX_OUT = 3;       // comidas fuera por semana que no rompen el caldero
 export const MAX_CRAVINGS_XP = 3;
 export const MAX_MEALS_XP = 4;
 export const ACTIVE_MIN = 3;   // acciones para que un día cuente en la racha
@@ -53,7 +55,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
     v: 1, start, startWeight, goalWeight, goalDate, profile,
     habits: structuredClone(habits),
     weights: { [start]: startWeight },
-    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, report: newReport(), menu: null, menuDays: {}, picks: {}, pantry: [], sport: null, sportDays: {}, weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
+    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, report: newReport(), menu: null, menuDays: {}, picks: {}, pantry: [], sport: null, sportDays: {}, quests: {}, likes: {}, weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
     rewards: {}, plans: [], seen: [], lastBackup: null,
   };
 }
@@ -62,7 +64,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
 export function upgrade(s) {
   if (!s || typeof s !== 'object') return s;
   s.health ??= {}; s.healthOn ??= false; s.report ??= newReport();
-  s.menu = s.menu ? cleanMenu(s.menu) : null; s.menuDays ??= {}; s.picks ??= {}; s.pantry ??= []; s.sport ??= null; s.sportDays ??= {};
+  s.menu = s.menu ? cleanMenu(s.menu) : null; s.menuDays ??= {}; s.picks ??= {}; s.pantry ??= []; s.sport ??= null; s.sportDays ??= {}; s.quests ??= {}; s.likes ??= {};
   s.meals ??= {}; s.chests ??= {}; s.owned ??= []; s.equip ??= { color: 'ember', hat: null }; s.dragon ??= '';
   for (const w of Object.keys(s.weekly || {})) if (typeof s.weekly[w] !== 'object') delete s.weekly[w];
   return s;
@@ -82,6 +84,7 @@ export function isValidState(s) {
     && (s.menu === null || obj(s.menu)) && Array.isArray(s.pantry) && obj(s.picks) && Object.entries(s.picks).every(([d, x]) => date(d) && obj(x) && Object.values(x).every((v) => typeof v === 'string')) && obj(s.menuDays) && Object.entries(s.menuDays).every(([d, n]) => date(d) && num(n))
     && (s.sport === null || (obj(s.sport) && typeof s.sport.name === 'string' && num(s.sport.kcal) && Array.isArray(s.sport.week) && s.sport.week.every(num) && date(s.sport.since)))
     && obj(s.sportDays) && Object.entries(s.sportDays).every(([d, x]) => date(d) && obj(x))
+    && obj(s.likes) && Object.values(s.likes).every(num) && obj(s.quests) && Object.entries(s.quests).every(([d, a]) => date(d) && Array.isArray(a) && a.every((x) => typeof x === 'string'))
     && obj(s.health) && Object.entries(s.health).every(([d, x]) => date(d) && obj(x) && Object.values(x).every(num))
     && obj(s.meals) && Object.entries(s.meals).every(([d, a]) => date(d) && Array.isArray(a) && a.every((m) => obj(m)
       && typeof m.name === 'string' && /^[\w-]+$/.test(m.id) && num(m.kcal) && num(m.protein) && num(m.veg) && (m.mn == null || /^[a-z0-9-]+$/.test(m.mn)) && (m.mo == null || (Array.isArray(m.mo) && m.mo.every((x) => typeof x === 'string')))))
@@ -95,6 +98,16 @@ export function isValidState(s) {
 }
 
 export const activeHabits = (s) => s.habits.filter((h) => h.on);
+
+// ---------- momento del día ----------
+export const SLOTS = ['Desayuno', 'Media mañana', 'Comida', 'Merienda', 'Cena', 'Picoteo'];
+const guess = (h) => (h < 5 ? 5 : h < 11 ? 0 : h < 13 ? 1 : h < 16.5 ? 2 : h < 20 ? 3 : 4);
+// Momento de la comida: el elegido o, si se apuntó ese mismo día, el que sugiere la hora de registro (va en el id).
+export function slotOf(m, date) {
+  if (SLOTS[m.slot]) return m.slot;
+  const t = new Date(parseInt(m.id.slice(1, -3), 36));
+  return !Number.isNaN(+t) && iso(t) === date ? guess(t.getHours() + t.getMinutes() / 60) : -1;
+}
 
 // ---------- menú pautado ----------
 export const modeOf = (s, date) => s.menuDays[date] ?? (s.menu && date >= s.menu.since ? s.menu.mode : null);
@@ -120,8 +133,37 @@ export function eatDish(s, date, slot, id, { off, oil = false, detail = '' } = {
   m.slot = slot; m.mn = id; if (gone.length) m.mo = gone;
   return m;
 }
-// Caldero completo: todas las comidas previstas, sean 2, 3 o 4, salieron del menú.
-export const menuDone = (s, date) => { const n = s.menuDays[date]; return !!n && new Set((s.meals[date] || []).filter((m) => m.mn).map((m) => m.slot)).size >= n; };
+// Comer fuera también es vivir: las primeras de cada semana natural cuentan como comodín.
+const monday = (d) => addDays(d, -((new Date(utc(d)).getUTCDay() + 6) % 7));
+export function outsUsed(s, date) { let n = 0; for (let d = monday(date); d <= date; d = addDays(d, 1)) n += (s.meals[d] || []).filter((m) => m.out).length; return n; }
+export function eatOut(s, date, slot, meal) {
+  s.menuDays[date] ??= modeFor(s.menu, modeOf(s, date)).n;
+  const m = addMeal(s, date, meal); m.slot = slot; m.out = 1; return m;
+}
+// Caldero completo: todas las comidas previstas, sean 2, 3 o 4, salieron del menú o de un comodín.
+export function menuDone(s, date) {
+  const n = s.menuDays[date], all = s.meals[date] || []; if (!n) return false;
+  let left = all.some((m) => m.out) ? MAX_OUT - (outsUsed(s, date) - all.filter((m) => m.out).length) : 0;
+  return new Set(all.filter((m) => m.mn || (m.out && left-- > 0)).map((m) => m.slot)).size >= n;
+}
+// Pasa el tentempié de media mañana a la tarde, o al revés, desde `date`.
+export function moveSnack(s, from, date) {
+  const to = from === 1 ? 3 : 1;
+  for (const m of s.menu.modes) if (!m.meals.some((x) => x.slot === to)) { for (const x of m.meals) if (x.slot === from) x.slot = to; m.meals.sort((a, b) => a.slot - b.slot); }
+  for (const [d, p] of Object.entries(s.picks)) if (d >= date && p[from]) { p[to] = p[from]; delete p[from]; }
+}
+export function addQuest(s, date, id) { (s.quests[date] ??= []).push(id); }
+
+// ---------- retos de la semana (misma semana que la bestia) ----------
+export function weekGoals(s, w) {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(s.start, w * 7 + i)), count = (f) => days.filter(f).length;
+  const weekend = (d) => [0, 6].includes(new Date(utc(d)).getUTCDay());
+  return [
+    { id: 'cenas', name: 'Señor de la cena', text: 'Apunta la cena 5 días', have: count((d) => (s.meals[d] || []).some((m) => slotOf(m, d) === 4 && !m.sp)), need: 5 },
+    { id: 'finde', name: 'Finde en pie', text: 'Sábado y domingo activos', have: count((d) => weekend(d) && dayStats(s, d).active), need: 2 },
+    { id: 'verde', name: 'Ni una hervida', text: '3 raciones de fruta o verdura, 4 días', have: count((d) => (s.days[d]?.h.veg?.[0] || 0) >= 3), need: 4 },
+  ].map((g) => ({ ...g, have: Math.min(g.have, g.need), got: g.have >= g.need }));
+}
 
 export function setHabit(s, date, id, value) {
   const habit = s.habits.find((h) => h.id === id);
@@ -161,10 +203,10 @@ export function removeMeal(s, date, id) {
 export function updateMeal(s, date, id, data) {
   const i = (s.meals[date] || []).findIndex((x) => x.id === id);
   if (i < 0) return;
-  const { slot, mn, mo, sp } = s.meals[date][i];
+  const { slot, mn, mo, sp, out } = s.meals[date][i];
   removeMeal(s, date, id);
   const m = addMeal(s, date, data, id);
-  if (slot != null) m.slot = slot; if (mn) m.mn = mn; if (mo) m.mo = mo; if (sp) m.sp = sp;
+  if (slot != null) m.slot = slot; if (mn) m.mn = mn; if (mo) m.mo = mo; if (sp) m.sp = sp; if (out) m.out = out;
   m.ed = Date.now();
   s.meals[date].pop(); s.meals[date].splice(i, 0, m);
 }
@@ -195,7 +237,7 @@ export function dayStats(s, date) {
   const meals = s.meals[date]?.length || 0;
   const menu = menuDone(s, date);
   const xp = (menu ? XP.menu : 0) + Math.min(meals, MAX_MEALS_XP) * XP.meal + done * XP.habit + (weighed ? XP.weigh : 0) + (perfect ? XP.perfect : 0)
-    + Math.min(cravings, MAX_CRAVINGS_XP) * XP.craving;
+    + Math.min(cravings, MAX_CRAVINGS_XP) * XP.craving + Math.min(s.quests[date]?.length || 0, MAX_QUESTS_XP) * XP.quest;
   return { done, weighed, perfect, cravings, meals, menu, xp, active: done + (weighed ? 1 : 0) + (meals ? 1 : 0) >= ACTIVE_MIN };
 }
 
@@ -299,8 +341,13 @@ export function playSport(s, date, res) {
   x.on = true; x.res = res;
 }
 export function undoSport(s, date) {
-  const x = s.sportDays[date]; if (!x?.res) return;
-  if (x.mv) setHabit(s, date, 'move', 0); delete x.res; delete x.mv;
+  const x = s.sportDays[date]; if (!x?.res && !x?.hurt) return;
+  if (x.mv) setHabit(s, date, 'move', 0); delete x.res; delete x.mv; if (x.hurt) { delete x.hurt; delete x.on; }
+}
+// Día con molestias: descansar cumple la misión de moverse, para que parar no cueste nada.
+export function restDay(s, date) {
+  setSportDay(s, date, false); const x = s.sportDays[date]; x.hurt = 1;
+  if (s.habits.some((h) => h.id === 'move' && h.on) && !s.days[date]?.h.move) { setHabit(s, date, 'move', 1); x.mv = 1; }
 }
 export const sportExtra = (s, date) => (s.menu && modeOf(s, date) && sportOn(s, date) ? s.sport.kcal : 0);
 export function sportSummary(s) {
@@ -420,7 +467,7 @@ export function summary(s, now) {
   const current = pts.at(-1).trend;
   const st = streak(s, now);
   let xp = 0, perfect = 0, cravings = 0, steps = 0, activeDays = 0, meals = 0;
-  const dates = new Set([...Object.keys(s.days), ...Object.keys(s.weights), ...Object.keys(s.meals)]);
+  const dates = new Set([...Object.keys(s.days), ...Object.keys(s.weights), ...Object.keys(s.meals), ...Object.keys(s.quests)]);
   for (const d of dates) {
     const x = dayStats(s, d);
     xp += x.xp; perfect += x.perfect; cravings += x.cravings; activeDays += x.active; meals += x.meals;
@@ -429,7 +476,8 @@ export function summary(s, now) {
   const beasts = Object.keys(s.weekly).filter((w) => beastState(s, +w)?.dead).length;
   const reached = cs.filter((c) => c.date).length;
   xp += beasts * XP.beast + reached * XP.camp;
-  const coins = Object.values(s.chests).reduce((a, c) => a + c.coins, 0) + beasts * COINS.beast + reached * COINS.camp
+  let retos = 0; for (let w = 0; w <= weekIndex(s, now); w++) retos += weekGoals(s, w).filter((g) => g.got).length;
+  const coins = retos * COINS.reto + Object.values(s.chests).reduce((a, c) => a + c.coins, 0) + beasts * COINS.beast + reached * COINS.camp
     - s.owned.reduce((a, id) => a + (SHOP.find((x) => x.id === id)?.cost || 0), 0);
   const stage = dragonStage(activeDays);
   const lv = levelOf(xp);

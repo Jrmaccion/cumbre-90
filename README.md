@@ -70,6 +70,9 @@ En **Progreso > Preparar informe** se crea un enlace con las comidas de una sema
 | Llegar a un lugar nuevo (10 % del camino) | 150 |
 
 - **Contar mi día:** una pregunta por pantalla y solo lo que falte. Las comidas rellenan solas proteína y fruta y verdura.
+- **Retos de la semana:** cenas, fin de semana y fruta o verdura. Cada uno da 30 monedas.
+- **Dado del dragón:** aventuras cortas para el aburrimiento, 15 XP cada una (hasta 2 al día).
+- **Comodines:** hasta 3 comidas fuera por semana no rompen el caldero.
 - **Dragón:** crece con los días activos (3 acciones). Si paras, duerme; no enferma ni retrocede.
 - **Cofres:** uno por día activo, con monedas y a veces una reliquia. No hay compras con dinero.
 - **Bestia semanal:** la XP de la semana es daño, doble en su punto débil. Su vida se ajusta a tu semana anterior.
@@ -92,6 +95,8 @@ npm test
 - `js/world.js`: lugares, bestias, reliquias y tienda
 - `js/ai.js`: estimación de comidas
 - `js/health.js`: importación desde Salud
+- `js/coach.js`: ideas, planes, aventuras y frases del dragón
+- `js/fx.js`: confeti, fuego y puntos flotantes
 - `js/menu.js`: menú pautado, rotación y compra
 - `js/report.js`, `informe.html`, `js/informe.js`: informe semanal
 - `js/scene.js`, `js/art.js`, `js/chart.js`: montaña, criaturas y gráfica

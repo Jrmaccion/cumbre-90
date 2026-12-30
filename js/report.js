@@ -1,15 +1,8 @@
 // Informe semanal para el nutricionista. Los datos viajan comprimidos detrás de la # del enlace,
 // que el navegador no envía a ningún servidor. Sin DOM, para poder probarlo.
-import { addDays, diffDays, iso, modeOf, nutrition, sportExtra, trend } from './logic.js';
+import { SLOTS, addDays, diffDays, modeOf, nutrition, slotOf, sportExtra, trend } from './logic.js';
 
-export const SLOTS = ['Desayuno', 'Media mañana', 'Comida', 'Merienda', 'Cena', 'Picoteo'];
-const guess = (h) => (h < 5 ? 5 : h < 11 ? 0 : h < 13 ? 1 : h < 16.5 ? 2 : h < 20 ? 3 : 4);
-// Momento de la comida: el elegido o, si se apuntó ese mismo día, el que sugiere la hora de registro (va en el id).
-export function slotOf(m, date) {
-  if (SLOTS[m.slot]) return m.slot;
-  const t = new Date(parseInt(m.id.slice(1, -3), 36));
-  return !Number.isNaN(+t) && iso(t) === date ? guess(t.getHours() + t.getMinutes() / 60) : -1;
-}
+export { SLOTS, slotOf };
 
 const r1 = (n) => Math.round(n * 10) / 10;
 export const lastSunday = (now) => addDays(now, -(new Date(`${now}T12:00:00Z`).getUTCDay() || 7));
@@ -18,7 +11,7 @@ export function buildReport(s, end, now, { name = '', note = '', weight = true, 
   const from = addDays(end, -6), nut = nutrition(s, end), veg = s.habits.find((h) => h.id === 'veg');
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(from, i), h = s.days[d]?.h || {}, x = s.health[d] || {}, meals = s.meals[d] || [];
-    const day = { m: meals.map((m) => [slotOf(m, d), m.name.slice(0, 100), m.kcal, m.protein, m.veg, ...(m.mn ? [m.mo?.length ? 2 : 1] : [])]) };
+    const day = { m: meals.map((m) => [slotOf(m, d), m.name.slice(0, 100), m.kcal, m.protein, m.veg, ...(m.mn ? [m.mo?.length ? 2 : 1] : m.out ? [3] : [])]) };
     if (s.menu && meals.length && modeOf(s, d)) day.x = modeOf(s, d);
     const v = Math.max(h.veg?.[0] || 0, meals.reduce((a, m) => a + m.veg, 0)); if (v) day.v = v;
     if (habits) {
@@ -79,7 +72,7 @@ function clean(r) {
     v: 1, f: r.f, g: r.g, n: str(r.n, 40), q: str(r.q, 500), o: nums(r.o, 3), y: num(r.y, 50), w: nums(r.w, 4), p: nums(r.p, 3), b: r.b === 1 ? 1 : undefined, s: str(r.s, 30),
     z: (Array.isArray(r.z) ? r.z : []).slice(0, 4).map((x) => [str(x?.[0], 50), num(x?.[1]) || 0]).filter((x) => x[0] && x[1]),
     d: r.d.map((x) => ({
-      m: (Array.isArray(x?.m) ? x.m : []).slice(0, 40).map((m) => [SLOTS[m?.[0]] ? m[0] : -1, str(m?.[1], 100) || 'Comida', num(m?.[2]) || 0, num(m?.[3]) || 0, num(m?.[4]) || 0, ...([1, 2].includes(m?.[5]) ? [m[5]] : [])]),
+      m: (Array.isArray(x?.m) ? x.m : []).slice(0, 40).map((m) => [SLOTS[m?.[0]] ? m[0] : -1, str(m?.[1], 100) || 'Comida', num(m?.[2]) || 0, num(m?.[3]) || 0, num(m?.[4]) || 0, ...([1, 2, 3].includes(m?.[5]) ? [m[5]] : [])]),
       ...Object.fromEntries(['v', 's', 'z', 'e', 't', 'a', 'k', 'c', 'w', 'x', 'j'].map((k) => [k, num(x?.[k])]).filter((e) => e[1] != null)),
     })),
   };
@@ -100,13 +93,13 @@ export function analyse(r) {
     return { id, name, days: per.length, kcal: per.length ? all.reduce((t, m) => t + m[2], 0) / per.length : 0, protein: per.length ? all.reduce((t, m) => t + m[3], 0) / per.length : 0, share: total ? all.reduce((t, m) => t + m[2], 0) / total : 0 };
   }).filter((x) => x.days);
   const of = (k) => avg(days.filter((d) => d[k] != null && !(d.open && (k === 's' || k === 'e'))).map((d) => d[k]));
-  const pl = days.filter((d) => d.x && d.n && !d.open), plan = pl.length ? { of: pl.reduce((t, d) => t + d.x, 0), done: pl.reduce((t, d) => t + Math.min(d.x, new Set(d.m.filter((m) => m[5]).map((m) => m[0])).size), 0) } : null;
+  const pl = days.filter((d) => d.x && d.n && !d.open), plan = pl.length ? { of: pl.reduce((t, d) => t + d.x, 0), done: pl.reduce((t, d) => t + Math.min(d.x, new Set(d.m.filter((m) => m[5] === 1 || m[5] === 2).map((m) => m[0])).size), 0) } : null;
   const count = new Map(); for (const d of days) for (const m of d.m) { const k = m[1].trim().toLowerCase(), c = count.get(k) || { name: m[1], n: 0 }; c.n++; count.set(k, c); }
   return {
     days, base, slots, plan, excluded: base === closed && logged.length > closed.length,
     kcal: avg(base.map((d) => d.kcal)), protein: avg(base.map((d) => d.protein)), veg: avg(base.map((d) => d.veg)), meals: avg(base.map((d) => d.n)),
     steps: of('s'), sleep: of('z'), exercise: days.some((d) => d.e != null) ? days.reduce((t, d) => t + (d.e || 0), 0) : null,
-    kitchen: days.filter((d) => d.k).length, sport: days.filter((d) => d.j).length, trained: days.filter((d) => d.t || d.e >= 30).length, cravings: days.reduce((t, d) => t + (d.c || 0), 0), water: of('a'),
+    kitchen: days.filter((d) => d.k).length, sport: days.filter((d) => d.j).length, out: days.reduce((t, d) => t + d.m.filter((m) => m[5] === 3).length, 0), trained: days.filter((d) => d.t || d.e >= 30).length, cravings: days.reduce((t, d) => t + (d.c || 0), 0), water: of('a'),
     repeated: [...count.values()].filter((c) => c.n > 2).sort((a, b) => b.n - a.n).slice(0, 4),
   };
 }

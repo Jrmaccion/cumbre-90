@@ -247,3 +247,19 @@ a.btn { color: inherit; text-decoration: none; }
 .fed { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; text-align: left; } .fed .icon { color: var(--ok); }
 .days { border: 0; margin: 0; padding: 0; display: flex; gap: 6px; } .days legend { font-weight: 600; margin-bottom: 8px; padding: 0; } .days label { flex: 1; position: relative; } .days input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
 .days span { display: grid; place-items: center; min-height: 46px; border-radius: 13px; background: var(--soft); font-weight: 650; } .days input:checked + span { background: var(--ok); color: var(--on-ok); } .days input:focus-visible + span { outline: 3px solid var(--mark); outline-offset: 2px; }
+
+/* voz, retos y efectos */
+.bigpet { display: block; } .joke { min-height: 3em; max-width: 32ch; margin: 0 auto; font-size: 17px; opacity: 1 !important; }
+.pips { display: flex; gap: 4px; flex: none; } .pips i { width: 12px; height: 12px; border-radius: 50%; background: var(--soft); } .pips .on { background: var(--mark); } .done .pips .on { background: var(--ok); }
+.hungry { justify-self: start; min-height: 44px; margin-top: -8px; } .tiles i .icon { width: 17px; height: 17px; vertical-align: -3px; margin-left: 3px; } .tiles .wild { background: none; border: 2px dashed var(--line); }
+.like[aria-pressed=true] { background: var(--ok); color: var(--on-ok); } .ideas { margin-top: 8px; } .ideas button { min-height: 44px; font-size: 14px; padding: 6px 12px; text-align: left; line-height: 1.2; }
+.alertrow input[type=time] { width: 118px; } .alertrow .row { justify-content: flex-start; }
+.die { width: 130px; animation: roll 1s cubic-bezier(.2, .8, .3, 1.1); } @keyframes roll { from { transform: translateX(-130px) rotate(-900deg) scale(.5) } 70% { transform: translateX(10px) rotate(20deg) } to { transform: none } }
+.reveal { display: grid; gap: 6px; animation: reveal .4s .8s backwards; } @keyframes reveal { from { opacity: 0; transform: scale(.85) } }
+.xpfloat { position: absolute; left: 50%; top: 34%; font: 800 40px var(--round); color: #E9A93A; -webkit-text-stroke: 5px #12363B; paint-order: stroke fill; white-space: nowrap; animation: xpf 1.4s ease-out forwards; }
+@keyframes xpf { 0% { transform: translate(-50%, 24px) scale(.4); opacity: 0 } 20% { transform: translate(-50%, 0) scale(1.25); opacity: 1 } 35% { transform: translate(-50%, 0) scale(1) } 75% { opacity: 1 } 100% { transform: translate(-50%, -70px); opacity: 0 } }
+.hit { animation: hit .6s; } @keyframes hit { 15%, 55% { transform: translateX(-9px) rotate(-7deg); filter: brightness(1.7) } 35%, 75% { transform: translateX(9px) rotate(7deg); filter: none } }
+.t-jump { animation: tj .8s; } @keyframes tj { 20% { transform: scale(1.12, .82) } 50% { transform: translateY(-52px) scale(.94, 1.08) } 82% { transform: scale(1.1, .88) } }
+.t-spin { animation: ts .8s; } @keyframes ts { 50% { transform: translateY(-34px) rotate(180deg) } to { transform: rotate(360deg) } }
+.t-wobble { animation: tw .8s; } @keyframes tw { 20%, 60% { transform: rotate(-13deg) } 40%, 80% { transform: rotate(13deg) } }
+@media (prefers-reduced-motion: reduce) { .die, .reveal, .xpfloat, .hit, .bigpet { animation: none !important; } }
