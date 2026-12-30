@@ -86,6 +86,7 @@ export function openCourt(o) {
     draw(); if (raf) return; if (state === 'play' || parts.length || pops.length) raf = requestAnimationFrame(loop);
   }
   const burst = (x, y, n, col, grav = 420) => { if (!calm()) for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = 40 + Math.random() * 190; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, g: grav, s: 1.5 + Math.random() * 3, c: col[i % col.length], life: 0.3 + Math.random() * 0.5 }); } };
+  const dust = (x, y, n) => { for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1; parts.push({ x, y, vx: s * (20 + Math.random() * 50), vy: -20 - Math.random() * 40, g: 160, s: 1 + Math.random() * 1.6, c: '#F4E9CC', life: 0.2 + Math.random() * 0.25 }); } }; // arena que levanta el bote
   const pop = (t, x, y, big, life = big ? 1.1 : 0.8, col) => pops.push({ t, col, x: Math.max(70, Math.min(W - 70, x)), y, big, life });
   const say = (t) => { talk = { t, life: 1.7 }; };
   const crack = (x, y) => { cracks.push({ x, y, r: Array.from({ length: 7 }, (_, i) => [i * 0.9 + Math.random() * 0.6, 14 + Math.random() * 26]) }); if (cracks.length > 4) cracks.shift(); };
@@ -119,8 +120,9 @@ export function openCourt(o) {
     if (e.k === 'early') pop('Con prisa', P(g.me.x, 0.3, D.PZ).x, P(g.me.x, 0.3, D.PZ).y);
     if (e.k === 'whiff') { A.play('whiff'); pop(e.early ? 'Pronto' : 'Tarde', q.x, q.y - 40); }
     if (e.k === 'back') { A.play('foe'); strike(him, q, 0); ring(q.x, q.y, COLORS[e.kind][0], 16); burst(q.x, q.y, e.burnt ? 22 : 4, e.burnt ? COLORS.fire : COLORS[e.kind]); if (e.burnt) say('¡Quema, quema!'); }
-    if (e.k === 'floor') { A.play('floor'); squish(7); ring(q.x, q.y, '#CFF3F5', 20 * q.s, 0.4, 0.4); if (e.splash) burst(q.x, q.y, 16, ['#E58BA8', '#F7C6D5']); }
-    if (e.k === 'wall') { A.play('wall'); squish(9); ring(q.x, q.y, '#CFF3F5', 46 * q.s, 1, 0.5); burst(q.x, q.y, 6, ['#CFF3F5', '#8FD3D8']); }
+    if (e.k === 'bounce' || e.k === 'side') { A.play('floor', e.v); squish(e.v * 6); if (e.y < 0.02) ring(q.x, q.y, '#CFF3F5', (4 + e.v * 9) * q.s, 0.4, 0.3); }
+    if (e.k === 'floor') { A.play('floor', e.v); squish(2 + e.v * 5); ring(q.x, q.y, '#CFF3F5', (8 + e.v * 9) * q.s, 0.4, 0.4); if (!calm()) dust(q.x, q.y, Math.round(e.v * 4)); if (e.splash) burst(q.x, q.y, 16, ['#E58BA8', '#F7C6D5']); }
+    if (e.k === 'wall') { A.play('wall'); squish(4 + e.v * 7); ring(q.x, q.y, '#CFF3F5', 46 * q.s, 1, 0.5); burst(q.x, q.y, 6, ['#CFF3F5', '#8FD3D8']); }
     if (e.k === 'trick') { const t = TALK[g.foe.id].trick; if (t) say(t); }
     if (e.k === 'point') {
       const mine = e.who > 0; trail = []; A.play(mine ? 'point' : 'lost'); burst(q.x, q.y, mine ? 40 : 12, mine ? COLORS[e.n > 1 ? g.power : 'n'] : COLORS.red); if (e.how === 'glass') crack(q.x, q.y); if (!calm() && e.how !== 'out') { shake = mine ? 9 : 5; }
@@ -161,7 +163,7 @@ export function openCourt(o) {
     me ??= body(A0.x + 32, A0.y - 26); him ??= body(F0.x + 24, F0.y - 30); jelly ??= { s: 0, st: 0, a: 0, x: B.x, y: B.y };
     // hacia dónde va cada pala
     let tx = A0.x + (me.side || 1) * 33, ty = A0.y - 25, near = 0;
-    if (!live) { me.side = 1; if (g.state === 'wait' && !b.out) { tx = B.x; ty = B.y + 8; } }
+    if (!live) { me.side = 1; if (g.state === 'wait' && g.wait < 0.2) { tx = B.x + 14; ty = B.y + 10; } }
     else if (cue) { const at = cue.wall ? g.shot.bat : g.shot.at, C = P(at.x, at.y, at.z), d = cue.at - g.shot.t; me.side = C.x < A0.x ? -1 : 1; near = Math.max(0, Math.min(1, 1 - d / 0.5)); const load = Math.max(0, Math.min(1, (d - 0.05) / 0.2)), now = d < 0.05 ? B : C; if (d < 0.6) { tx = now.x + me.side * 30 * load; ty = now.y + 16 * load; } }
     reach(me, A0.x, A0.y - 26, tx, ty, 74, live && near > 0.5 ? 420 : 170, live && near > 0.5 ? 34 : 19, dt);
     const hit = live && b.side > 0 && !f.stun && !g.nap ? f.plan : null, close = hit && hit.t < 0.35 && Math.abs(hit.x - f.x) < 0.5, u = FOE * F0.s; if (hit && Math.abs(hit.x - f.x) > 0.06) him.side = hit.x < f.x ? -1 : 1;
@@ -174,7 +176,8 @@ export function openCourt(o) {
     }
     pull(cam, 'x', still ? 0 : -(B.x - W / 2) * 0.07, 22, 9, dt);
     // la bola se estira con la velocidad y tiembla como gelatina al chocar
-    const dx = B.x - jelly.x, dy = B.y - jelly.y, sp = Math.hypot(dx, dy) / dt; if (sp > 30) jelly.a = Math.atan2(dy, dx); jelly.x = B.x; jelly.y = B.y; jelly.st += (Math.min(0.32, sp / 2400) - jelly.st) * Math.min(1, dt * 22); pull(jelly, 's', 0, 620, 20, dt); jelly.s = Math.max(-0.4, Math.min(0.42, jelly.s));
+    if (Math.hypot(B.x - jelly.x, B.y - jelly.y) > 70) { jelly.x = B.x; jelly.y = B.y; trail = []; } // bola nueva en la mano
+    const dx = B.x - jelly.x, dy = B.y - jelly.y, sp = Math.hypot(dx, dy) / dt; if (sp > 30) jelly.a = Math.atan2(dy, dx); jelly.x = B.x; jelly.y = B.y; jelly.turn = (jelly.turn || 0) + dt * (b.curl ? b.curl * 26 : live || b.dead ? (b.side < 0 ? -1 : 1) * (b.roll ? sp / 8 : 5 + (b.top || 0) * 16) : 0); // gira según el efecto que lleva jelly.st += (Math.min(0.32, sp / 2400) - jelly.st) * Math.min(1, dt * 22); pull(jelly, 's', 0, 620, 20, dt); jelly.s = Math.max(-0.4, Math.min(0.42, jelly.s));
   }
   function reach(q, cx, cy, tx, ty, max, k, d, dt) { q.cx = cx; q.cy = cy; const dx = tx - cx, dy = ty - cy, n = Math.max(1, Math.hypot(dx, dy) / max); pull(q, 'x', cx + dx / n, k, d, dt); pull(q, 'y', cy + dy / n, k, d, dt); const ex = q.x - cx, ey = q.y - cy, w = Math.hypot(ex, ey) / (max * 1.15); if (w > 1) { q.x = cx + ex / w; q.y = cy + ey / w; } }
   // Brazo blando y pala con el mango mirando al hombro.
@@ -197,7 +200,7 @@ export function openCourt(o) {
     const q = P(b.x, b.y, b.z), r = R * 1.3 * q.s, col = COLORS[b.kind === 'power' ? g.power : b.kind], j = main && jelly && !calm() ? jelly : { s: 0, st: 0, a: 0 }; if (!b.out) { const n = Math.max(0.45, 1 - b.y * 0.9); shadow(b.x, b.z, R * 1.5 * n); }
     c.save(); c.translate(q.x, q.y); c.rotate(j.a); c.scale(1 + j.st - j.s, 1 - j.st * 0.45 + j.s * 0.8);
     if (main && b.kind === 'red') { c.fillStyle = '#fff'; c.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8 + g.clock * 5, n = i % 2 ? r + 1 : r + 6; c.lineTo(Math.cos(a) * n, Math.sin(a) * n); } c.fill(); }
-    circle(0, 0, r, col[0]); c.rotate(g.clock * (b.curl ? 26 * b.curl : 9)); c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = r * 0.2; c.beginPath(); c.arc(r * 0.95, 0, r * 0.8, 2.2, 4.08); c.moveTo(-r * 0.95 + r * 0.8 * Math.cos(0.94), r * 0.8 * Math.sin(0.94)); c.arc(-r * 0.95, 0, r * 0.8, 0.94, -0.94, true); c.stroke(); c.restore();
+    circle(0, 0, r, col[0]); c.rotate((main && jelly?.turn) || g.clock * 9); c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = r * 0.2; c.beginPath(); c.arc(r * 0.95, 0, r * 0.8, 2.2, 4.08); c.moveTo(-r * 0.95 + r * 0.8 * Math.cos(0.94), r * 0.8 * Math.sin(0.94)); c.arc(-r * 0.95, 0, r * 0.8, 0.94, -0.94, true); c.stroke(); c.restore();
     c.globalAlpha = 0.5; circle(q.x - r * 0.3, q.y - r * 0.35, r * 0.28, '#fff'); c.globalAlpha = 1; return q;
   }
   // Estela continua que se afina hacia atrás.

@@ -83,3 +83,10 @@ test('los espacios mandan: ganador al hueco vale doble y en sus manos vuelve ant
   const rally = (fx, stuck) => { const g = D.newDuel({ rnd: () => 0.5 }); while (!g.shot || g.shot.t < g.shot.a) D.step(g, 1 / 240); g.foe.x = fx; g.foe.vx = 0; if (stuck) g.foe.v = 0; D.swing(g, -0.9); let e; while (!e) e = D.step(g, 1 / 240).find((x) => x.k === 'back' || x.k === 'point'); return [e, g.ball.T]; };
   const [win] = rally(0.6, true); assert.equal(win.n, 2); assert.equal(win.how, 'open'); const [a, ta] = rally(-0.8), [b, tb] = rally(0.05); assert.equal(a.k, 'back'); assert.equal(b.k, 'back'); assert.ok(ta < tb);
 });
+test('la bola pasa siempre por encima de la red', () => {
+  const kinds = ['drive', 'drop', 'lob']; let n = 0; for (const r of D.RIVALS) { let q = 31; const g = D.newDuel({ rival: r.id, rnd: () => (q = (q * 16807) % 2147483647) / 2147483647 }); let i = 0; while (g.state !== 'over' && i++ < 40000) { const z = g.ball.z, side = g.ball.side, live = g.state === 'live'; D.step(g, 1 / 240); if (live && g.state === 'live' && g.ball.side === side && (z - 0.5) * (g.ball.z - 0.5) < 0) { n++; assert.ok(g.ball.y > 0.12, `${r.id} ${g.stroke} ${g.ball.y}`); } if (g.shot && g.shot.t >= (g.shot.a ?? g.shot.b)) D.swing(g, Math.sin(i), 0, kinds[i % 3]); } } assert.ok(n > 100);
+});
+test('la bola pierde energía: frena en el aire, bota cada vez menos y se para tras el punto', () => {
+  const g = D.newDuel({ rnd: () => 0.5 }); while (g.state === 'wait') D.step(g, 1 / 240); const v = g.ball.vz; for (let i = 0; i < 60; i++) D.step(g, 1 / 240); assert.ok(g.ball.vz < v * 0.93 && g.ball.vz > v * 0.8);
+  while (g.state === 'live') D.step(g, 1 / 240); const hits = []; while (g.wait > 0.76) hits.push(...D.step(g, 1 / 240).filter((e) => e.k === 'bounce' && e.y === 0).map((e) => e.v)); assert.ok(hits.length >= 1); for (let i = 1; i < hits.length; i++) assert.ok(hits[i] < hits[i - 1]);
+});
