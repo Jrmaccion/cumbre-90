@@ -62,6 +62,15 @@ Fruta, verdura y legumbre dan 5 XP por tipo y día; el pescado, 10. Los cuatro e
 
 Un duelo de pádel de 2 minutos y medio como máximo. El dragón corre solo; quien juega decide cuándo pegar y hacia dónde con un gesto corto en cualquier parte de la pantalla. Un aro se cierra sobre la bola en el momento justo: esa es la única regla. Cada punto empuja al rival hacia su cristal; con 4 de ventaja, sale por él.
 
+| Gesto | Golpe | Para qué |
+| --- | --- | --- |
+| Deslizar | Tiro | Rápido, a donde apuntes |
+| Deslizar en curva | Efecto | La bola gira y engaña a la bestia |
+| Deslizar hacia abajo | Dejada | Cae junto a la red: la saca del fondo |
+| Tocar | Globo | Pasa por encima si está adelantada |
+
+Todos valen siempre. Cada bestia tiene un punto débil (la estrella en la bandeja de gestos) y, si se repite golpe, acaba leyéndolo.
+
 - **Golpe especial:** sale solo cada tres golpes.
 - **Bola normal:** si se escapa, el cristal da otra oportunidad.
 - **Roja:** más rápida y sin segunda oportunidad.
