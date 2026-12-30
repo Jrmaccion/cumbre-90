@@ -2,6 +2,7 @@
 import * as D from './duel.js';
 import { MAGIC } from './magic.js';
 import * as A from './sound.js';
+import { paintCourt, lamps, PADDING } from './court.js';
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches, FONT = '"Grenze Gotisch", Georgia, serif', ROUND = 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif';
 const picture = (svg) => { const i = new Image(); i.src = `data:image/svg+xml,${encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" '))}`; return i; };
 const FLAME = '<path d="M12 2c1 5 6 7 6 13a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-3 2-6 1-10Z"/>';
@@ -14,7 +15,8 @@ const GUIDE = { drive: 'Desliza hacia el hueco', drop: 'Desliza hacia abajo', lo
 const KNOWN = ['Esa me la sé', '¿Otra igual?', 'La veía venir'];
 const star = (on) => `<svg class="star ${on ? 'on' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3 7 7 .6-5.4 4.7 1.7 7.2L12 17.5l-6.3 4 1.7-7.2L2 9.6 9 9Z"/></svg>`;
 const starRow = (n) => `<span class="stars" role="img" aria-label="${n} de 3 estrellas">${[1, 2, 3].map((i) => star(n >= i)).join('')}</span>`;
-const W = 360, R = 8, SOUND = (off) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9Z"/>${off ? '<path d="m17 9 5 6m0-6-5 6"/>' : '<path d="M17 9q2 3 0 6M20 6q4 6 0 12"/>'}</svg>`;
+const W = 360, R = 6.8, ME = 68, FOE = 68, BAT = 0.78, // tamaños: muñecos pequeños, para que se vean los huecos
+   SOUND = (off) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9Z"/>${off ? '<path d="m17 9 5 6m0-6-5 6"/>' : '<path d="M17 9q2 3 0 6M20 6q4 6 0 12"/>'}</svg>`;
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 // Frases: de la bestia al ganar un punto, al perderlo y al hacer su manía.
 const TALK = {
@@ -37,7 +39,7 @@ export function openCourt(o) {
   el.innerHTML = `<div class="hud"><div class="tug" id="c-tug" role="img"><i></i></div><b class="num" id="c-time"></b><button class="close" id="c-mute"></button><button class="close" id="c-close" aria-label="Salir de la pista"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="field"><canvas tabindex="-1" aria-label="Pista de juego: desliza el dedo para pegar, o usa las flechas y el espacio"></canvas><div class="over" id="c-over"></div></div>`;
   document.body.append(el); el.showModal();
   const $ = (s) => el.querySelector(s), cv = $('canvas'), c = cv.getContext('2d'), over = $('#c-over'), pics = new Map(), dragon = picture(o.dragon), skin = [...o.dragon.matchAll(/fill="(#[0-9A-Fa-f]{6})"/g)].map((x) => x[1]).reduce((m, x, i, all) => (all.filter((y) => y === x).length > all.filter((y) => y === m).length ? x : m), '#E4632B'); // color dominante del dragón
-  let rivals = o.rivals, at = o.at, power = o.powers.at(-1), look = power, g, k = 1, raf = 0, last = 0, parts = [], pops = [], trail = [], cracks = [], shake = 0, slow = 0, hold = 0, state = 'start', gesture = null, served = false, hud = '', talk = null, knock = 0, hints = o.hints, swipe = [], wind = 0, aimAt = null, rings = [], soft = 0, assist = 0, prize = null, zone = null, orbs = [], cam = { x: 0, vx: 0 };
+  let rivals = o.rivals, at = o.at, power = o.powers.at(-1), look = power, g, k = 1, raf = 0, last = 0, parts = [], pops = [], trail = [], cracks = [], shake = 0, slow = 0, hold = 0, state = 'start', gesture = null, served = false, hud = '', talk = null, knock = 0, hints = o.hints, swipe = [], wind = 0, aimAt = null, rings = [], soft = 0, assist = 0, prize = null, zone = null, orbs = [], ground = null, cam = { x: 0, vx: 0 };
   let me = null, him = null, jelly = null; // cuerpos con peso: ver pose()
   const badges = {}, badge = (id) => (badges[id] ??= picture(`<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${id === 'fire' ? FLAME : MAGIC.find((x) => x.id === id).art}</svg>`));
   const marks = {}, mark = (id, col) => (marks[id + col] ??= picture(`<svg viewBox="0 0 24 24" fill="none" color="${col}" stroke="${col}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${GEST[id]}</svg>`));
@@ -46,7 +48,7 @@ export function openCourt(o) {
 
   function fit(h) {
     const box = $('.field').getBoundingClientRect(); h ??= Math.max(430, Math.min(720, W * box.height / box.width)); k = Math.min(box.width / W, box.height / h);
-    const d = Math.min(2, devicePixelRatio || 1); cv.width = W * k * d; cv.height = h * k * d; cv.style.width = `${W * k}px`; cv.style.height = `${h * k}px`; c.setTransform(k * d, 0, 0, k * d, 0, 0); return h;
+    const d = Math.min(2, devicePixelRatio || 1); cv.width = W * k * d; cv.height = h * k * d; cv.style.width = `${W * k}px`; cv.style.height = `${h * k}px`; c.setTransform(k * d, 0, 0, k * d, 0, 0); ground = null; return h;
   }
   function panel(html) { over.innerHTML = html; over.hidden = !html; }
   function begin() {
@@ -55,7 +57,7 @@ export function openCourt(o) {
     panel(`<div class="versus"><button class="round" data-c="prev" aria-label="Rival anterior" ${at ? '' : 'disabled'}>‹</button><div><h2>${r.name}</h2>${r.open ? starRow(r.stars) : '<span class="small">Gana al anterior para retarle</span>'}</div><button class="round" data-c="next" aria-label="Rival siguiente" ${at < rivals.length - 1 ? '' : 'disabled'}>›</button></div>
       <p>${info.say} <b>${info.tip}</b></p><div class="powers" role="group" aria-label="Golpe especial">${D.POWERS.map((x) => `<button data-c="power" data-n="${x.id}" class="${o.powers.includes(x.id) ? '' : 'locked'}" aria-pressed="${look === x.id}" aria-label="${x.name}${o.powers.includes(x.id) ? '' : ', sin preparar'}">${icon(x.id)}</button>`).join('')}</div>
       <p class="small"><b>${p.name}.</b> ${has ? p.say : `Lo prepara ${p.from.toLowerCase()} de hoy o de ayer.`}</p>
-      <p class="how"><b>Pega cuando el aro se cierre.</b> Fuera de su círculo, carga doble.</p><ul class="shots">${D.SHOTS.map((x) => `<li class="${x.id === info.weak ? 'weak' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${GEST[x.id]}</svg><b>${x.name}</b><span>${x.how}</span></li>`).join('')}</ul><button class="btn wide" data-c="serve" ${r.open ? '' : 'disabled'}>Sacar con ${D.POWERS.find((x) => x.id === power).name}</button>`); draw();
+      <p class="how"><b>Pega cuando el aro se cierre.</b> Al hueco iluminado vale doble.</p><ul class="shots">${D.SHOTS.map((x) => `<li class="${x.id === info.weak ? 'weak' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${GEST[x.id]}</svg><b>${x.name}</b><span>${x.how}</span></li>`).join('')}</ul><button class="btn wide" data-c="serve" ${r.open ? '' : 'disabled'}>Sacar con ${D.POWERS.find((x) => x.id === power).name}</button>`); draw();
   }
   function launch() {
     A.wake(); if (!served) { served = true; o.onServe(); }
@@ -96,14 +98,19 @@ export function openCourt(o) {
     if (!prize) return; const e = prize, q = P(e.x, 0, e.z); prize = null; if (zone) zone.won = true; A.play('gap', Math.min(e.n, 6)); ring(q.x, q.y, '#FFD76B', 58, 0.4, 0.6); ring(q.x, q.y, '#fff', 34, 0.4, 0.45); burst(q.x, q.y, 16, COLORS[g.power]); pop(`¡Al hueco!${e.n > 1 ? ` x${e.n}` : ''}`, q.x, q.y - 16, 0, 1, '#FFD76B');
     if (!calm()) for (let i = 0; i < 6; i++) orbs.push({ x: q.x, y: q.y, t: -i * 0.07, w: (Math.random() - 0.5) * 120 }); if (e.ready) { A.play('ready'); pop('¡Pala cargada!', W / 2, g.h * 0.42, 1); }
   }
+  // El hueco se ilumina: todo su campo menos lo que la bestia cubre, más vivo cuanto más cerca está el momento de pegar.
+  function spaces(near) {
+    const f = g.foe, z0 = 0.515 + g.push * 0.008, r = f.cover, a = [P(-1, 0, z0), P(1, 0, z0), P(1, 0, 1), P(-1, 0, 1)], o = P(f.x, 0, f.z); c.save(); c.beginPath(); a.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.closePath(); for (let i = 0; i <= 40; i++) { const u = i * Math.PI / 20, p = P(f.x + Math.cos(u) * r, 0, Math.max(-0.5, f.z + Math.sin(u) * r / 3)); if (i) c.lineTo(p.x, p.y); else c.moveTo(p.x, p.y); } c.closePath();
+    c.clip('evenodd'); c.beginPath(); a.forEach((p) => c.lineTo(p.x, p.y)); c.closePath(); c.clip(); const m = c.createRadialGradient(o.x, o.y, r * HW * o.s * 0.8, o.x, o.y, 230); m.addColorStop(0, 'rgba(255,215,107,.1)'); m.addColorStop(1, 'rgba(255,215,107,.62)'); c.globalAlpha = 0.45 + near * 0.55; c.fillStyle = m; c.fillRect(0, 0, W, g.h); c.restore(); c.globalAlpha = 1;
+  }
   // Zona que cubre la bestia, pintada en el suelo.
   function cover(x, z, col, a) {
-    const r = g.foe.cover; c.beginPath(); for (let i = 0; i <= 40; i++) { const u = i * Math.PI / 20, p = P(Math.max(-1, Math.min(1, x + Math.cos(u) * r)), 0, Math.max(0.51 + g.push * 0.012, Math.min(1, z + Math.sin(u) * r / 3))); c.lineTo(p.x, p.y); }
+    const r = g.foe.cover; c.beginPath(); for (let i = 0; i <= 40; i++) { const u = i * Math.PI / 20, p = P(Math.max(-1, Math.min(1, x + Math.cos(u) * r)), 0, Math.max(0.515 + g.push * 0.008, Math.min(1, z + Math.sin(u) * r / 3))); c.lineTo(p.x, p.y); }
     c.closePath(); c.globalAlpha = a * 0.3; c.fillStyle = col; c.fill(); c.globalAlpha = a; c.strokeStyle = col; c.lineWidth = 2; c.setLineDash([7, 5]); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
   }
   function react(e) {
     const pw = D.POWERS.find((x) => x.id === g.power), q = e.z == null ? { x: W / 2, y: g.h / 2 } : P(e.x, e.y, e.z);
-    if (e.k === 'serve') strike(me, q, 0); if (e.k === 'hit' || e.k === 'power' || e.k === 'out') { strike(me, q, g.me.dir, { drop: 0.3, lob: 1.25 }[e.kind2] || 1); ring(q.x, q.y, e.k === 'hit' ? COLORS.n[0] : COLORS[g.power][0], e.k === 'hit' ? 20 + e.q * 8 : 60); if (!calm()) soft = 0.1; assist = Math.max(0, assist - 1); }
+    if (e.k === 'serve') strike(me, q, 0); if (e.k === 'hit' || e.k === 'power' || e.k === 'out') { strike(me, q, g.me.dir, e.k === 'hit' ? e.kind2 : 'power'); ring(q.x, q.y, e.k === 'hit' ? COLORS.n[0] : COLORS[g.power][0], e.k === 'hit' ? 20 + e.q * 8 : 60); if (!calm()) soft = 0.1; assist = Math.max(0, assist - 1); }
     if (e.k === 'hit' || e.k === 'power') { reward(); zone = { x: g.foe.x, z: g.foe.z, life: 9, won: false }; } // el círculo se queda donde estaba al pegar
     if (e.k === 'gap') prize = e; if (e.k === 'floor' && !e.mine || e.k === 'back' || e.k === 'point') { reward(); if (zone && zone.life > 0.5) zone.life = 0.5; }
     if (e.k === 'hit') { A.play('hit', e.q); burst(q.x, q.y, 5 + e.q * 7, COLORS.n); pop(CALL[e.kind2][e.q] + (g.streak > 2 ? ` x${g.streak}` : ''), q.x, q.y - 40, 0, 0.9, TONE[e.kind2]); Object.assign(pops.at(-1), { shot: e.q }); if (e.read && g.same > 1 - (g.foe.wit > 0.5) && !talk) say(pick(KNOWN)); if (e.ready) { A.play('ready'); pop('¡Pala cargada!', W / 2, g.h * 0.42, 1); } }
@@ -117,7 +124,7 @@ export function openCourt(o) {
     if (e.k === 'trick') { const t = TALK[g.foe.id].trick; if (t) say(t); }
     if (e.k === 'point') {
       const mine = e.who > 0; trail = []; A.play(mine ? 'point' : 'lost'); burst(q.x, q.y, mine ? 40 : 12, mine ? COLORS[e.n > 1 ? g.power : 'n'] : COLORS.red); if (e.how === 'glass') crack(q.x, q.y); if (!calm() && e.how !== 'out') { shake = mine ? 9 : 5; }
-      pop(e.how === 'out' ? '¡Por tres!' : mine ? (e.n > 1 ? '¡Al cristal!' : '¡Punto!') : e.how === 'glass' ? 'Rompió el cristal' : 'Dos botes', W / 2, g.h * 0.42, 1); say(pick(TALK[g.foe.id][mine ? 'down' : 'up']));
+      pop(e.how === 'out' ? '¡Por tres!' : e.how === 'open' ? '¡Ganador al hueco!' : mine ? (e.n > 1 ? '¡Al cristal!' : '¡Punto!') : e.how === 'glass' ? 'Rompió el cristal' : 'Dos botes', W / 2, g.h * 0.42, 1); say(pick(TALK[g.foe.id][mine ? 'down' : 'up']));
     }
     if (e.k === 'gold') pop('Punto de oro', W / 2, g.h * 0.34, 1, 1.6);
     if (e.k === 'over') { const w = e.win ? P(g.foe.x, 0.12, 1) : P(g.me.x, 0.1, 0); A.play(e.win ? 'win' : 'lost'); crack(w.x, w.y); burst(w.x, w.y, 60, e.win ? COLORS[g.power] : COLORS.red); if (!calm()) { shake = 16; slow = 0.6; } }
@@ -125,8 +132,6 @@ export function openCourt(o) {
   const circle = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
   function rr(x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, r); }
   function text(t, x, y, font, col = '#FFD76B') { c.font = font; c.textAlign = 'center'; c.lineJoin = 'round'; c.strokeStyle = '#0C2427'; c.lineWidth = 5; c.strokeText(t, x, y); c.fillStyle = col; c.fillText(t, x, y); }
-  function quad(z0, z1, col, y = 0) { const a = P(-1, y, z0), b = P(1, y, z0), d = P(1, y, z1), e = P(-1, y, z1); c.fillStyle = col; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.lineTo(d.x, d.y); c.lineTo(e.x, e.y); c.fill(); }
-  function line(x0, y0, z0, x1, y1, z1) { const a = P(x0, y0, z0), b = P(x1, y1, z1); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); }
   function pane(z, y, col, a) { const p = P(-1, 0, z), q = P(1, y, z); c.globalAlpha = a; c.fillStyle = col; c.fillRect(p.x, q.y, q.x - p.x, p.y - q.y); c.globalAlpha = Math.min(1, a * 3); c.strokeStyle = '#CFF3F5'; c.lineWidth = 2; c.strokeRect(p.x, q.y, q.x - p.x, p.y - q.y); c.globalAlpha = 1; }
   function shadow(x, z, r) { const q = P(x, 0, z); c.fillStyle = 'rgba(0,0,0,.32)'; c.beginPath(); c.ellipse(q.x, q.y, r * q.s, r * q.s * 0.42, 0, 0, 7); c.fill(); }
   // Pala de verdad, con mango: (x, y) es el centro de la cara.
@@ -135,25 +140,37 @@ export function openCourt(o) {
   const pull = (o, key, to, k, d, dt) => { const v = `v${key}`; o[v] = (o[v] || 0) + ((to - o[key]) * k - (o[v] || 0) * d) * dt; o[key] += o[v] * dt; };
   const body = (x, y) => ({ x, y, side: 1, rot: 0, fat: 0, ox: 0, oy: 0, step: 0 });
   const squish = (v) => { if (jelly && !calm()) jelly.vs = v; };
-  // El golpe: la pala está en la bola y sigue su camino hacia donde se manda.
-  function strike(m, q, dir, power = 1) {
-    if (!m) return; const up = m === me ? -1 : 1, f = m === me ? 1 : 0.6; m.x += (q.x - m.x) * 0.7; m.y += (q.y - m.y) * 0.7; m.vx = (dir * 620 - Math.sign(m.x - m.cx || 1) * 240) * f; m.vy = up * 640 * f * power; squish(12);
-    if (!calm()) { m.vfat = -3.2 * f; m.vox = Math.sign(m.x - m.cx) * 110 * f; m.voy = up * 130 * f; m.vrot = (dir * 3 - Math.sign(m.x - m.cx) * 2.4) * f; }
+  // Cada golpe tiene su recorrido: sale de la bola, barre y acaba en otro sitio. Ángulos alrededor del hombro, con 0 hacia el lado de la pala y negativo hacia la red.
+  const PATHS = { drive: { to: -2.75, r: 1.05, time: 0.34, hop: 3 }, curl: { to: -3.7, r: 1.2, time: 0.42, hop: 6 }, drop: { to: 0.7, r: 0.72, time: 0.4, hop: 0 }, lob: { to: -1.75, r: 1.35, time: 0.44, hop: 9, dip: 0.75 }, power: { to: -4.6, r: 1.3, time: 0.52, hop: 17 } };
+  function strike(m, q, dir, kind = 'drive', slowly = 1) {
+    if (!m) return; const mine = m === me, side = Math.sign(m.x - m.cx) || 1, up = mine ? 1 : -1, x = q.x - m.cx, y = q.y - m.cy; m.x = q.x; m.y = q.y; squish(kind === 'drop' ? 6 : 12);
+    const p = PATHS[kind], max = mine ? 46 : 40, r0 = Math.min(max * 1.6, Math.hypot(x, y)), open = dir * side > 0.3 && kind === 'drive' ? 0.8 : 0; m.sw = { ...p, kind, side, up, t: 0, a: Math.atan2(y * up, x * side), r0, r1: max * p.r, to: p.to + open, time: p.time * slowly }; m.trace = [];
+    if (!calm()) { const f = mine ? 1 : 0.7; m.vfat = (kind === 'drop' ? 1.6 : -3) * f; m.voy = -up * (kind === 'drop' ? -40 : 90) * f; m.vox = -side * (kind === 'drop' ? 20 : 70) * f; m.vrot = -side * (kind === 'drop' ? 1 : kind === 'power' ? 5 : 3) * f; }
+  }
+  function swingPose(m, dt) {
+    if (m.trace) { m.trace.forEach((p) => { p.life -= dt; }); m.trace = m.trace.filter((p) => p.life > 0); } const s = m.sw; if (!s) { m.leap = (m.leap || 0) * Math.max(0, 1 - dt * 14); return; }
+    s.t = Math.min(1, s.t + dt / s.time); const e = 1 - (1 - s.t) ** 3, a = s.a + (s.to - s.a) * e + (s.dip || 0) * Math.sin(Math.min(1, e * 1.6) * Math.PI) * (e < 0.62 ? 1 : 0), r = s.r0 + (s.r1 - s.r0) * e; m.x = m.cx + Math.cos(a) * r * s.side; m.y = m.cy + Math.sin(a) * r * s.up; m.vx = m.vy = 0;
+    m.leap = calm() ? 0 : Math.sin(s.t * Math.PI) * s.hop * (m === me ? 1 : 0.6); if (e < 0.97) m.trace.push({ x: m.x, y: m.y, cx: m.cx, cy: m.cy, life: 0.16 }); if (s.t >= 1) m.sw = null;
+  }
+  // Estela de la pala: una banda que se abre con el barrido.
+  function swoosh(m, col) {
+    const t = m?.trace; if (!t || t.length < 2 || calm()) return; for (let i = 1; i < t.length; i++) { const p = t[i - 1], q = t[i], at = (o, k) => { const d = Math.hypot(o.x - o.cx, o.y - o.cy) || 1; return [o.x + (o.x - o.cx) / d * k, o.y + (o.y - o.cy) / d * k]; }, u = i / t.length; c.globalAlpha = Math.min(1, q.life * 7) * 0.6 * u; c.fillStyle = col; c.beginPath(); c.moveTo(...at(p, 12 * u)); c.lineTo(...at(q, 13 * u)); c.lineTo(...at(q, -13 * u)); c.lineTo(...at(p, -12 * u)); c.fill(); } c.globalAlpha = 1;
   }
   function pose(dt) {
     const b = g.ball, m = g.me, f = g.foe, live = g.state === 'live', A0 = P(m.x, 0, D.PZ), F0 = P(f.x, 0, f.z), B = P(b.x, b.y, b.z), cue = b.side < 0 ? D.next(g) : null, still = calm();
-    me ??= body(A0.x + 40, A0.y - 34); him ??= body(F0.x + 30, F0.y - 40); jelly ??= { s: 0, st: 0, a: 0, x: B.x, y: B.y };
+    me ??= body(A0.x + 32, A0.y - 26); him ??= body(F0.x + 24, F0.y - 30); jelly ??= { s: 0, st: 0, a: 0, x: B.x, y: B.y };
     // hacia dónde va cada pala
-    let tx = A0.x + (me.side || 1) * 42, ty = A0.y - 32, near = 0;
+    let tx = A0.x + (me.side || 1) * 33, ty = A0.y - 25, near = 0;
     if (!live) { me.side = 1; if (g.state === 'wait' && !b.out) { tx = B.x; ty = B.y + 8; } }
-    else if (cue) { const at = cue.wall ? g.shot.bat : g.shot.at, C = P(at.x, at.y, at.z), d = cue.at - g.shot.t; me.side = C.x < A0.x ? -1 : 1; near = Math.max(0, Math.min(1, 1 - d / 0.5)); const back = Math.max(0, Math.min(1, d / 0.16)), now = d < 0.05 ? B : C; if (d < 0.6) { tx = now.x + me.side * 14 * back; ty = now.y + 20 * back; } }
-    reach(me, A0.x, A0.y - 34, tx, ty, 88, live && near > 0.5 ? 420 : 170, live && near > 0.5 ? 34 : 19, dt);
-    const hit = live && b.side > 0 && !f.stun && !g.nap ? f.plan : null, close = hit && hit.t < 0.35 && Math.abs(hit.x - f.x) < 0.5, u = 90 * F0.s; if (hit && Math.abs(hit.x - f.x) > 0.06) him.side = hit.x < f.x ? -1 : 1;
+    else if (cue) { const at = cue.wall ? g.shot.bat : g.shot.at, C = P(at.x, at.y, at.z), d = cue.at - g.shot.t; me.side = C.x < A0.x ? -1 : 1; near = Math.max(0, Math.min(1, 1 - d / 0.5)); const load = Math.max(0, Math.min(1, (d - 0.05) / 0.2)), now = d < 0.05 ? B : C; if (d < 0.6) { tx = now.x + me.side * 30 * load; ty = now.y + 16 * load; } }
+    reach(me, A0.x, A0.y - 26, tx, ty, 74, live && near > 0.5 ? 420 : 170, live && near > 0.5 ? 34 : 19, dt);
+    const hit = live && b.side > 0 && !f.stun && !g.nap ? f.plan : null, close = hit && hit.t < 0.35 && Math.abs(hit.x - f.x) < 0.5, u = FOE * F0.s; if (hit && Math.abs(hit.x - f.x) > 0.06) him.side = hit.x < f.x ? -1 : 1;
     const Q = close ? P(hit.x, hit.y, hit.z) : null, bk = close ? Math.min(1, hit.t / 0.14) : 0; him.away = close ? -him.side * u * 0.25 : 0;
     reach(him, F0.x + him.ox, F0.y - u * 0.45, close ? Q.x + him.side * 8 * bk : F0.x + (him.side || 1) * u * 0.7, close ? Q.y - 12 * bk : F0.y - u * 0.42, u * 1.05, close ? 460 : 140, close ? 36 : 17, dt);
+    swingPose(me, dt); swingPose(him, dt);
     for (const [q, v, run] of [[me, m.vx || 0, 1], [him, (f.vx || 0) + Math.sign(f.vx || 1) * Math.abs(f.vz || 0), 0.6]]) {
-      q.step += Math.abs(v) * dt * 13 * run; const speed = Math.min(1, Math.abs(v)); q.hop = still ? 0 : Math.abs(Math.sin(q.step)) * 6 * speed * run; q.wag = still ? 0 : Math.sin(q.step) * 0.07 * speed;
-      pull(q, 'rot', still ? 0 : Math.max(-0.3, Math.min(0.3, v * 0.13)) + (q.x - q.cx) / 88 * (q === me ? 0.12 : 0.06), 150, 13, dt); pull(q, 'fat', still ? 0 : (q === me ? near * 0.09 : 0) + Math.sin(g.clock * (q === him && g.nap ? 3 : 4.5)) * 0.018, 260, 13, dt); pull(q, 'ox', still ? 0 : q.away || 0, 150, 16, dt); pull(q, 'oy', 0, 170, 15, dt);
+      q.step += Math.abs(v) * dt * 13 * run; const speed = Math.min(1, Math.abs(v)); q.hop = still ? 0 : Math.abs(Math.sin(q.step)) * 5 * speed * run + (q.leap || 0); q.wag = still ? 0 : Math.sin(q.step) * 0.07 * speed;
+      pull(q, 'rot', still ? 0 : Math.max(-0.3, Math.min(0.3, v * 0.13)) + (q.x - q.cx) / 70 * (q === me ? 0.12 : 0.06), 150, 13, dt); pull(q, 'fat', still ? 0 : (q === me ? near * 0.09 : 0) + Math.sin(g.clock * (q === him && g.nap ? 3 : 4.5)) * 0.018, 260, 13, dt); pull(q, 'ox', still ? 0 : q.away || 0, 150, 16, dt); pull(q, 'oy', 0, 170, 15, dt);
     }
     pull(cam, 'x', still ? 0 : -(B.x - W / 2) * 0.07, 22, 9, dt);
     // la bola se estira con la velocidad y tiembla como gelatina al chocar
@@ -165,16 +182,16 @@ export function openCourt(o) {
     const dx = q.x - sx, dy = q.y - sy, a = Math.atan2(dx, -dy), hx = q.x - Math.sin(a) * 27 * size, hy = q.y + Math.cos(a) * 27 * size; c.strokeStyle = skin; c.lineWidth = 9 * size; c.lineCap = 'round'; c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo((sx + hx) / 2, (sy + hy) / 2 + 9 * size, hx, hy); c.stroke(); c.lineCap = 'butt'; bat(q.x, q.y, size, a, col);
   }
   function drawFoe() {
-    const f = g.foe, b = g.ball, lost = g.state === 'over' && g.win, im = pic(f.id, lost || f.stun > 0 && b.kind !== 'power'), z = lost ? Math.min(1, knock * 3) : 0, at = P(f.x, 0, f.z + (0.98 - f.z) * z), u = 90 * at.s, q = him; if (!im.complete || !im.naturalWidth || !q) return;
-    shadow(f.x, f.z, 36 - q.hop); const top = at.y - q.hop - z * 14; c.save(); c.translate(at.x + q.ox, top + q.oy * 0.6); c.rotate(q.rot + q.wag + (lost && !calm() ? Math.sin(knock * 14) * 0.25 * Math.max(0, 1.4 - knock) : 0)); c.globalAlpha = f.trick === 'blink' && f.puff && g.clock - f.puff < 0.3 ? 0.4 : 1; c.scale(1 + q.fat + z * 0.2, 1 - q.fat - z * 0.2); c.drawImage(im, -u * 0.65, -u * 1.13, u * 1.3, u * 1.3); c.restore();
-    if (!lost) { arm(q, at.x + q.ox + Math.sign(q.x - at.x) * u * 0.26, top - u * 0.38, 0.76, SKIN[f.id], f.stun ? '#7A8A8C' : '#D9BE8C'); }
-    if (!lost && !talk && g.state === 'live' && b.side > 0 && !f.stun && (f.fooled > 0.05 || f.weak === g.stroke && f.wait > 0.05)) text('?!', at.x, top - u * 1.12, `800 24px ${ROUND}`, '#FFD76B');
+    const f = g.foe, b = g.ball, lost = g.state === 'over' && g.win, im = pic(f.id, lost || f.stun > 0 && b.kind !== 'power'), z = lost ? Math.min(1, knock * 3) : 0, at = P(f.x, 0, f.z + (0.98 - f.z) * z), u = FOE * at.s, q = him; if (!im.complete || !im.naturalWidth || !q) return;
+    shadow(f.x, f.z, 28 - q.hop); const top = at.y - q.hop - z * 14; c.save(); c.translate(at.x + q.ox, top + q.oy * 0.6); c.rotate(q.rot + q.wag + (lost && !calm() ? Math.sin(knock * 14) * 0.25 * Math.max(0, 1.4 - knock) : 0)); c.globalAlpha = f.trick === 'blink' && f.puff && g.clock - f.puff < 0.3 ? 0.4 : 1; c.scale(1 + q.fat + z * 0.2, 1 - q.fat - z * 0.2); c.drawImage(im, -u * 0.65, -u * 1.13, u * 1.3, u * 1.3); c.restore();
+    if (!lost) { swoosh(q, (COLORS[b.kind] || COLORS.n)[0]); arm(q, at.x + q.ox + Math.sign(q.x - at.x) * u * 0.26, top - u * 0.38, BAT * 0.8, SKIN[f.id], f.stun ? '#7A8A8C' : '#D9BE8C'); }
+    if (!lost && !talk && g.state === 'live' && b.side > 0 && !f.stun && (f.fooled > 0.05 || f.weak === g.stroke && f.wait > 0.05)) text('?!', at.x, top - u * 1.12, `800 22px ${ROUND}`, '#FFD76B');
     if (f.stun && g.power === 'v') { c.strokeStyle = '#3E9A5B'; c.lineWidth = 4; c.beginPath(); for (let i = -2; i < 3; i++) { c.moveTo(at.x + i * 14 - 6, at.y + 4); c.quadraticCurveTo(at.x + i * 14 + 10, at.y - 12, at.x + i * 14 - 2, at.y - 28); } c.stroke(); }
   }
   function drawMe() {
-    const m = g.me, q = me, at = P(m.x, 0, D.PZ), w = wind * 0.06; if (!q) return; shadow(m.x, D.PZ, 38 - q.hop); const top = at.y - q.hop;
-    if (dragon.complete) { c.save(); c.translate(at.x + q.ox, top + 10 + q.oy * 0.5); c.rotate(q.rot + q.wag); c.scale(1 + q.fat + w, 1 - q.fat - w); c.drawImage(dragon, -44, -88, 88, 88); c.restore(); }
-    arm(q, at.x + q.ox + Math.sign(q.x - at.x) * 17, top - 27 + q.oy * 0.5, 1, skin, g.charge >= D.CHARGE ? COLORS[g.power][0] : '#E9A93A');
+    const m = g.me, q = me, at = P(m.x, 0, D.PZ), w = wind * 0.06; if (!q) return; shadow(m.x, D.PZ, 29 - q.hop); const top = at.y - q.hop;
+    if (dragon.complete) { c.save(); c.translate(at.x + q.ox, top + 8 + q.oy * 0.5); c.rotate(q.rot + q.wag); c.scale(1 + q.fat + w, 1 - q.fat - w); c.drawImage(dragon, -ME / 2, -ME, ME, ME); c.restore(); }
+    swoosh(q, g.ball.kind === 'power' ? COLORS[g.power][0] : TONE[g.stroke] || '#fff'); arm(q, at.x + q.ox + Math.sign(q.x - at.x) * 13, top - 21 + q.oy * 0.5, BAT, skin, g.charge >= D.CHARGE ? COLORS[g.power][0] : '#E9A93A');
   }
   function drawBall(b, main) {
     const q = P(b.x, b.y, b.z), r = R * 1.3 * q.s, col = COLORS[b.kind === 'power' ? g.power : b.kind], j = main && jelly && !calm() ? jelly : { s: 0, st: 0, a: 0 }; if (!b.out) { const n = Math.max(0.45, 1 - b.y * 0.9); shadow(b.x, b.z, R * 1.5 * n); }
@@ -205,13 +222,17 @@ export function openCourt(o) {
   }
   function draw() {
     const H = g.h, b = g.ball, f = g.foe, on = state !== 'start', live = g.state === 'live', full = g.charge >= D.CHARGE, cue = D.next(g), pulse = calm() ? 0.6 : 0.5 + Math.sin(g.clock * 9) * 0.3;
-    c.save(); const now = performance.now(); c.fillStyle = '#0C2A2E'; c.fillRect(-20, -20, W + 40, H + 40); c.save(); c.translate(cam.x + Math.sin(now * 0.052) * shake * 0.5, Math.cos(now * 0.061) * shake * 0.5); quad(-0.12, 1, '#174C52'); quad(0, 1, '#1E5F66'); const nz = 0.5 + g.push * 0.012; quad(0, nz, 'rgba(255,255,255,.05)');
-    c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; line(-1, 0, 0.3, 1, 0, 0.3); line(-1, 0, 0.8, 1, 0, 0.8); line(0, 0, 0.3, 0, 0, 0.8); line(-1, 0, 0, -1, 0, 1); line(1, 0, 0, 1, 0, 1);
+    c.save(); const now = performance.now(); c.fillStyle = '#0C2A2E'; c.fillRect(-20, -20, W + 40, H + 40); c.save(); c.translate(cam.x + Math.sin(now * 0.052) * shake * 0.5, Math.cos(now * 0.061) * shake * 0.5); const nz = 0.5 + g.push * 0.008;
+    ground ??= paintCourt(P, W, H, f.id, cv.width / W); c.drawImage(ground, -PADDING, -PADDING, W + PADDING * 2, H + PADDING * 2); lamps(c, P, f.id, now / 1000, calm());
     if (g.puddle) { const q = P(g.puddle.x, 0, g.puddle.z); c.fillStyle = '#E58BA8'; c.beginPath(); c.ellipse(q.x, q.y, g.puddle.r * HW * q.s, 24 * q.s, 0, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.ellipse(q.x - 12, q.y - 5, 12, 3, 0, 0, 7); c.fill(); }
-    pane(1, 0.3, '#8FD3D8', 0.2); c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 1.5; for (const q of cracks) { c.beginPath(); for (const [a, r] of q.r) { c.moveTo(q.x, q.y); c.lineTo(q.x + Math.cos(a) * r * 0.5 + 3, q.y + Math.sin(a) * r * 0.5); c.lineTo(q.x + Math.cos(a) * r, q.y + Math.sin(a) * r); } c.stroke(); }
-    if (on && live) { if (b.side < 0) cover(f.x, f.z, '#FF8A7A', 0.75); else if (zone?.life > 0) cover(zone.x, zone.z, zone.won ? '#FFD76B' : '#FF8A7A', Math.min(1, zone.life * 2) * 0.75); }
+    c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 1.5; for (const q of cracks) { c.beginPath(); for (const [a, r] of q.r) { c.moveTo(q.x, q.y); c.lineTo(q.x + Math.cos(a) * r * 0.5 + 3, q.y + Math.sin(a) * r * 0.5); c.lineTo(q.x + Math.cos(a) * r, q.y + Math.sin(a) * r); } c.stroke(); }
+    if (on && live) { if (b.side < 0) spaces(cue ? Math.max(0, 1 - Math.max(0, cue.at - g.shot.t) / 0.7) : 0); if (b.side < 0) cover(f.x, f.z, '#FF8A7A', 0.6); else if (zone?.life > 0) cover(zone.x, zone.z, zone.won ? '#FFD76B' : '#FF8A7A', Math.min(1, zone.life * 2) * 0.75); }
     if (on) drawFoe();
-    const net = () => { const a = P(-1, 0, nz), q = P(1, 0.11, nz); c.fillStyle = 'rgba(12,42,46,.45)'; c.fillRect(a.x, q.y, q.x - a.x, a.y - q.y); c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 1; c.beginPath(); for (let x = a.x + 8; x < q.x; x += 9) { c.moveTo(x, q.y); c.lineTo(x, a.y); } c.stroke(); c.strokeStyle = '#fff'; c.lineWidth = 3; line(-1, 0.11, nz, 1, 0.11, nz); };
+    const net = () => {
+      const a = P(-1, 0, nz), q = P(1, 0.105, nz), w = q.x - a.x, sag = (u) => 4 * u * (1 - u) * 3, top = (u) => q.y + sag(u); c.fillStyle = 'rgba(0,18,24,.28)'; c.beginPath(); c.ellipse(W / 2, a.y + 3, w / 2, 5, 0, 0, 7); c.fill();
+      c.save(); c.beginPath(); c.moveTo(a.x, a.y); for (let i = 0; i <= 12; i++) c.lineTo(a.x + w * i / 12, top(i / 12)); c.lineTo(q.x, a.y); c.closePath(); c.fillStyle = 'rgba(6,26,32,.5)'; c.fill(); c.clip(); c.strokeStyle = 'rgba(255,255,255,.2)'; c.lineWidth = 0.9; c.beginPath(); for (let x = a.x - 30; x < q.x + 30; x += 8) { c.moveTo(x, a.y); c.lineTo(x + 26, q.y); c.moveTo(x, a.y); c.lineTo(x - 26, q.y); } c.stroke(); c.restore();
+      c.strokeStyle = '#fff'; c.lineWidth = 3.4; c.beginPath(); for (let i = 0; i <= 12; i++) c.lineTo(a.x + w * i / 12, top(i / 12)); c.stroke(); c.fillStyle = '#fff'; c.fillRect(W / 2 - 1.6, top(0.5), 3.2, a.y - top(0.5)); for (const x of [a.x, q.x]) { c.fillStyle = '#0E2E35'; rr(x - 3, q.y - 5, 6, a.y - q.y + 7, 3); c.fill(); }
+    };
     const far = b.z > nz; if (state === 'play' && !hold) { trail.push([b.x, b.y, b.z]); if (trail.length > (b.kind === 'power' ? 24 : 14)) trail.shift(); }
     const balls = () => { const col = COLORS[b.kind === 'power' ? g.power : b.kind]; ribbon(b.kind === 'n' && b.side > 0 && g.stroke && state !== 'start' ? TONE[g.stroke] : col[0], b.kind === 'power' ? 1.7 : 0.95); g.extra.forEach((x) => drawBall(x)); if (g.state !== 'over') drawBall(b, 1); };
     if (far) balls(); net();
@@ -220,7 +241,7 @@ export function openCourt(o) {
     if (g.dark) { const a = Math.min(1, g.dark * 2, (4.5 - g.dark) * 3), q = P(g.me.x, 0.1, D.PZ), m = c.createRadialGradient(q.x, q.y, 50, q.x, q.y, 210); m.addColorStop(0, 'rgba(4,14,18,0)'); m.addColorStop(1, `rgba(4,14,18,${0.92 * a})`); c.fillStyle = m; c.fillRect(-20, -20, W + 40, H + 40); const e = P(f.x, 0.15, f.z); for (const s of [-8, 8]) circle(e.x + s, e.y - 4, 4, '#FFE08A'); }
     const front = !far && !(f.trick === 'fog' && b.z > 0.3); if (on) { if (front && b.z > D.PZ) balls(); drawMe(); if (front && b.z <= D.PZ) balls(); }
     // tu cristal, delante de la cámara
-    pane(0, 0.09, full ? COLORS[g.power][0] : '#8FD3D8', full ? pulse * 0.4 : 0.16); 
+    pane(0, 0.07, full ? COLORS[g.power][0] : '#BFECEF', full ? pulse * 0.4 : 0.14); 
     // el aro se cierra sobre la bola en el momento justo
     if (cue && live && b.side < 0) {
       const d = cue.at - g.shot.t, q = P(b.x, b.y, b.z), base0 = R * 1.3 * q.s + 6, n = Math.max(0, d), r = base0 + n * (70 + 60 * n), hot = Math.max(0, 1 - Math.abs(d) / 0.16), show = Math.max(0, Math.min(1, (0.75 - d) * 4, (d + D.LATE) * 9)), tone = full ? COLORS[g.power][0] : b.kind === 'n' ? '#E8F06A' : COLORS[b.kind][0];
@@ -238,7 +259,7 @@ export function openCourt(o) {
     if (on && state === 'play') tray(H);
     for (const p of orbs) if (p.t > 0) { const u = p.t * p.t * (3 - 2 * p.t), x = W - 40, y = H - 44; circle(p.x + (x - p.x) * u + p.w * Math.sin(u * 3.14), p.y + (y - p.y) * u, 5.5 - 2 * u, COLORS[g.power][0]); }
     for (const q of pops) { const font = q.big ? `600 32px ${FONT}` : `800 ${q.shot != null ? 21 : 18}px ${ROUND}`; c.font = font; const m = c.measureText(q.t).width / 2 + 8; c.globalAlpha = Math.min(1, q.life * 3); text(q.t, Math.max(m, Math.min(W - m, q.x)), q.y, font, q.col); } c.globalAlpha = 1;
-    if (talk && on) { const q = P(f.x, 0, f.z); c.font = `700 14px ${ROUND}`; const w = c.measureText(talk.t).width + 22, x = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, q.x)), y = q.y - 90 * q.s * 1.12 - 40; c.globalAlpha = Math.min(1, talk.life * 4); c.fillStyle = '#FFF6DC'; rr(x - w / 2, y, w, 27, 11); c.fill(); c.beginPath(); c.moveTo(q.x - 6, y + 26); c.lineTo(q.x, y + 35); c.lineTo(q.x + 6, y + 26); c.fill(); c.fillStyle = '#1E1712'; c.textAlign = 'center'; c.fillText(talk.t, x, y + 18); c.globalAlpha = 1; }
+    if (talk && on) { const q = P(f.x, 0, f.z); c.font = `700 14px ${ROUND}`; const w = c.measureText(talk.t).width + 22, x = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, q.x)), y = q.y - FOE * q.s * 1.12 - 40; c.globalAlpha = Math.min(1, talk.life * 4); c.fillStyle = '#FFF6DC'; rr(x - w / 2, y, w, 27, 11); c.fill(); c.beginPath(); c.moveTo(q.x - 6, y + 26); c.lineTo(q.x, y + 35); c.lineTo(q.x + 6, y + 26); c.fill(); c.fillStyle = '#1E1712'; c.textAlign = 'center'; c.fillText(talk.t, x, y + 18); c.globalAlpha = 1; }
     c.restore();
     const s = Math.ceil(g.t), key = `${g.push}|${s}|${g.gold}`; if (key === hud) return; hud = key;
     $('#c-time').textContent = g.gold ? 'Oro' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; $('#c-tug').style.setProperty('--p', (g.push + D.GOAL) / (2 * D.GOAL)); $('#c-tug').setAttribute('aria-label', g.push > 0 ? `Ganas por ${g.push} de ${D.GOAL}` : g.push < 0 ? `Pierdes por ${-g.push} de ${D.GOAL}` : 'Igualados');
@@ -251,7 +272,7 @@ export function openCourt(o) {
     const x = P(g.ball.x, 0, g.ball.z).x; g.me.side = x < P(g.me.x, 0, D.PZ).x ? -1 : 1; const ev = D.swing(g, dir, from ? Math.min(kind === 'lob' ? 0.12 : 0.06, Math.max(0, performance.now() - from) / 1000) : 0, kind, force); ev.forEach(react);
     if (ev.some((e) => e.k === 'hit' || e.k === 'power')) aimAt = { x: dir * (g.ball.spread || 0.9), z: { drop: 0.6, lob: 0.9 }[kind] || 0.72, life: 0.7 }; return ev.length > 0;
   };
-  const spin = (way) => { if (!D.curl(g, way)) return; const p = pops.findLast((x) => x.shot != null); if (p) { p.t = CALL.curl[p.shot]; p.col = TONE.curl; p.life = 0.9; } squish(8); };
+  const spin = (way) => { if (!D.curl(g, way)) return; const p = pops.findLast((x) => x.shot != null); if (p) { p.t = CALL.curl[p.shot]; p.col = TONE.curl; p.life = 0.9; } if (me?.sw && me.sw.kind === 'drive') Object.assign(me.sw, { to: PATHS.curl.to, r1: 55, time: 0.46, hop: 7 }); squish(8); };
   const field = $('.field'), spot = (e, first) => { const r = cv.getBoundingClientRect(); swipe.push({ x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k, life: 0.3, first }); };
   field.addEventListener('pointerdown', (e) => { if (e.target.closest('.over')) return; gesture = { x: e.clientX, y: e.clientY, at: performance.now(), done: false }; spot(e, true); field.setPointerCapture(e.pointerId); });
   field.addEventListener('pointermove', (e) => {

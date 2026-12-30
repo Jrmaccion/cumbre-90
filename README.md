@@ -60,7 +60,7 @@ Fruta, verdura y legumbre dan 5 XP por tipo y día; el pescado, 10. Los cuatro e
 
 ## La pista del dragón
 
-Un duelo de pádel de 2 minutos y medio como máximo. El dragón corre solo; quien juega decide cuándo pegar y hacia dónde con un gesto corto en cualquier parte de la pantalla. Un aro se cierra sobre la bola en el momento justo: esa es la única regla. Cada punto empuja al rival hacia su cristal; con 4 de ventaja, sale por él.
+Un duelo de pádel de 2 minutos y medio como máximo. El dragón corre solo; quien juega decide cuándo pegar y hacia dónde con un gesto corto en cualquier parte de la pantalla. Un aro se cierra sobre la bola en el momento justo: esa es la única regla. Cada punto empuja al rival hacia su cristal; con 6 de ventaja, sale por él.
 
 | Gesto | Golpe | Para qué |
 | --- | --- | --- |
@@ -71,7 +71,7 @@ Un duelo de pádel de 2 minutos y medio como máximo. El dragón corre solo; qui
 
 Todos valen siempre. Cada bestia tiene un punto débil (la estrella en la bandeja de gestos) y, si se repite golpe, acaba leyéndolo.
 
-- **Al hueco:** el círculo del suelo es la zona que cubre la bestia, mayor en las difíciles. Si la bola cae fuera, el especial carga el doble.
+- **Al hueco:** el círculo del suelo es la zona que cubre la bestia, mayor en las difíciles. El resto de su campo se ilumina: si la bola cae ahí, el especial carga el doble y, si no la devuelve, el punto también vale doble. Dentro del círculo, la devuelve más rápida.
 - **Golpe especial:** sale solo cuando la carga se llena: cuatro golpes, o dos al hueco.
 - **Bola normal:** si se escapa, el cristal da otra oportunidad.
 - **Roja:** más rápida y sin segunda oportunidad.

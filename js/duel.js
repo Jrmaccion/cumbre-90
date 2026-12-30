@@ -1,26 +1,27 @@
 // Reglas del duelo de pádel. Sin DOM ni reloj propio, para poder probarlo.
+// Los espacios mandan: el punto que se gana al hueco vale doble y la bola que cae en la zona de la bestia vuelve más rápida.
 // El dragón corre solo; quien juega decide cuándo pegar y hacia dónde. Pista: x de -1 a 1, z de 0 (tu cristal) a 1 (el suyo), y = altura.
 // Una sola regla: pegar en el momento justo. El gesto elige el golpe: tiro, efecto, dejada o globo. Cada golpe carga la pala, y el doble si cae fuera de la zona que cubre la bestia («al hueco»); llena, el siguiente es especial. Si se escapa una bola normal, el cristal da otra oportunidad.
 // La roja rompe el cristal: no hay segunda oportunidad. El globo se pega tras el cristal y sale «por tres».
-export const TIME = 150, GOAL = 4, CHARGE = 4, FEATS = 4, PZ = 0.17, PERFECT = 0.055, GOOD = 0.14, LATE = 0.19;
+export const TIME = 150, GOAL = 6, CHARGE = 4, FEATS = 3, PZ = 0.17, PERFECT = 0.055, GOOD = 0.14, LATE = 0.19;
 const G = 2.2;
-export const foeZ = (push) => 0.8 + push * 0.03;
+export const foeZ = (push) => 0.8 + push * 0.02;
 
 // Los cuatro golpes. Valen siempre; lo que cambia es a quién pillan descolocado.
 export const SHOTS = [
   { id: 'drive', name: 'Tiro', how: 'Desliza' }, { id: 'curl', name: 'Efecto', how: 'En curva' },
   { id: 'drop', name: 'Dejada', how: 'Hacia abajo' }, { id: 'lob', name: 'Globo', how: 'Toca' },
 ];
-// v: rapidez, think: reflejos, wit: cuánto te lee si repites, reach: alcance, cover: zona que cubre, pow: pegada, red y lob: frecuencia de rojas y globos, home: dónde espera, weak: su punto débil, trick: su manía
+// v: rapidez, think: reflejos, wit: cuánto te lee si repites, reach: alcance, cover: zona que cubre, roam: cuánto se aparta del centro, pow: pegada, red y lob: frecuencia de rojas y globos, home: dónde espera, weak: su punto débil, trick: su manía
 export const RIVALS = [
-  { id: 'golem', v: 1.25, think: 0.28, wit: 0.15, reach: 0.2, cover: 0.62, pow: 0.96, red: 0.06, lob: 0.13, home: 0.02, weak: 'drop', trick: 'nap', say: 'Se queda dormido a mitad de partido.', tip: 'Le cuesta arrancar: hazle dejadas.' },
-  { id: 'fog', v: 1.5, think: 0.27, wit: 0.35, reach: 0.2, cover: 0.66, pow: 1.05, red: 0.12, lob: 0.11, home: 0, weak: 'curl', trick: 'fog', say: 'Tapa el centro de la pista con niebla.', tip: 'Se lía con los efectos.' },
-  { id: 'goblin', v: 1.8, think: 0.26, wit: 0.5, reach: 0.19, cover: 0.7, pow: 1.14, red: 0.18, lob: 0.1, home: -0.1, weak: 'lob', trick: 'cookies', say: 'Lanza galletas para despistarte.', tip: 'Es bajito y se adelanta: hazle globos.' },
-  { id: 'troll', v: 2.0, think: 0.25, wit: 0.6, reach: 0.21, cover: 0.74, pow: 1.2, red: 0.22, lob: 0.1, home: 0.02, weak: 'drop', trick: 'yawn', say: 'Sus bolas bostezan y luego aceleran.', tip: 'Le da pereza subir a la red: hazle dejadas.' },
-  { id: 'slime', v: 2.2, think: 0.24, wit: 0.7, reach: 0.21, cover: 0.78, pow: 1.27, red: 0.24, lob: 0.09, home: 0, weak: 'drive', trick: 'puddle', say: 'Deja un charco donde la bola patina.', tip: 'Frena fatal: tiros de lado a lado.' },
-  { id: 'owl', v: 2.45, think: 0.23, wit: 0.8, reach: 0.21, cover: 0.82, pow: 1.4, red: 0.28, lob: 0.08, home: 0.03, weak: 'curl', trick: 'dark', say: 'Apaga las luces cuando le conviene.', tip: 'Pierde de vista los efectos.' },
-  { id: 'wolf', v: 2.8, think: 0.21, wit: 0.9, reach: 0.21, cover: 0.86, pow: 1.52, red: 0.44, lob: 0.07, home: -0.11, weak: 'lob', trick: 'rush', say: 'Corre mucho y abusa de las bolas rojas.', tip: 'Se tira a la red: hazle globos.' },
-  { id: 'doubt', v: 2.6, think: 0.21, wit: 1, reach: 0.21, cover: 0.9, pow: 1.52, red: 0.34, lob: 0.08, home: 0.03, weak: 'drop', trick: 'blink', say: 'Aparece donde no estaba.', tip: 'Se esconde al fondo: hazle dejadas.' },
+  { id: 'golem', v: 1.25, think: 0.28, wit: 0.15, reach: 0.17, cover: 0.55, roam: 0.5, pow: 0.96, red: 0.06, lob: 0.13, home: 0.02, weak: 'drop', trick: 'nap', say: 'Se queda dormido a mitad de partido.', tip: 'Le cuesta arrancar: hazle dejadas.' },
+  { id: 'fog', v: 1.5, think: 0.27, wit: 0.35, reach: 0.17, cover: 0.58, roam: 0.5, pow: 1.05, red: 0.12, lob: 0.11, home: 0, weak: 'curl', trick: 'fog', say: 'Tapa el centro de la pista con niebla.', tip: 'Se lía con los efectos.' },
+  { id: 'goblin', v: 1.8, think: 0.26, wit: 0.5, reach: 0.16, cover: 0.6, roam: 0.55, pow: 1.14, red: 0.18, lob: 0.1, home: -0.1, weak: 'lob', trick: 'cookies', say: 'Lanza galletas para despistarte.', tip: 'Es bajito y se adelanta: hazle globos.' },
+  { id: 'troll', v: 2.0, think: 0.25, wit: 0.6, reach: 0.175, cover: 0.64, roam: 0.45, pow: 1.2, red: 0.22, lob: 0.1, home: 0.02, weak: 'drop', trick: 'yawn', say: 'Sus bolas bostezan y luego aceleran.', tip: 'Le da pereza subir a la red: hazle dejadas.' },
+  { id: 'slime', v: 2.2, think: 0.24, wit: 0.7, reach: 0.175, cover: 0.67, roam: 0.45, pow: 1.27, red: 0.24, lob: 0.09, home: 0, weak: 'drive', trick: 'puddle', say: 'Deja un charco donde la bola patina.', tip: 'Frena fatal: tiros de lado a lado.' },
+  { id: 'owl', v: 2.45, think: 0.23, wit: 0.8, reach: 0.175, cover: 0.7, roam: 0.42, pow: 1.4, red: 0.28, lob: 0.08, home: 0.03, weak: 'curl', trick: 'dark', say: 'Apaga las luces cuando le conviene.', tip: 'Pierde de vista los efectos.' },
+  { id: 'wolf', v: 2.8, think: 0.21, wit: 0.9, reach: 0.175, cover: 0.74, roam: 0.45, pow: 1.52, red: 0.44, lob: 0.07, home: -0.11, weak: 'lob', trick: 'rush', say: 'Corre mucho y abusa de las bolas rojas.', tip: 'Se tira a la red: hazle globos.' },
+  { id: 'doubt', v: 2.6, think: 0.21, wit: 1, reach: 0.18, cover: 0.78, roam: 0.4, pow: 1.52, red: 0.34, lob: 0.08, home: 0.03, weak: 'drop', trick: 'blink', say: 'Aparece donde no estaba.', tip: 'Se esconde al fondo: hazle dejadas.' },
 ];
 // Golpes especiales: dependen de lo que hayas comido.
 export const POWERS = [
@@ -34,7 +35,7 @@ export const POWERS = [
 export function newDuel({ h = 600, rival = 'golem', power = 'fire', rnd = Math.random } = {}) {
   const cfg = RIVALS.find((x) => x.id === rival) || RIVALS[0];
   return { h, rnd, power, t: TIME, push: 0, low: 0, feats: 0, charge: 0, best: 0, rally: 0, streak: 0, state: 'wait', wait: 1.6, clock: 0, win: null, gold: false, idle: 0,
-    me: { x: 0, swing: 0, dir: 0 }, foe: { ...cfg, x: 0, z: foeZ(0), stun: 0, cool: 5, wait: 0, off: 0 }, ball: { x: 0, y: 0.15, z: PZ, vx: 0, vy: 0, vz: 0, kind: 'n', side: 1 }, shot: null, extra: [], cookies: [], puddle: null, nap: 0, dark: 0, early: null, hasty: false, last: '', same: 0, aim: null, gaps: 0 };
+    me: { x: 0, swing: 0, dir: 0 }, foe: { ...cfg, x: 0, z: foeZ(0), stun: 0, lean: 0, cool: 5, wait: 0, off: 0 }, ball: { x: 0, y: 0.15, z: PZ, vx: 0, vy: 0, vz: 0, kind: 'n', side: 1 }, shot: null, extra: [], cookies: [], puddle: null, nap: 0, dark: 0, early: null, hasty: false, last: '', same: 0, aim: null, gaps: 0, open: false, easy: false };
 }
 export const stars = (g) => (g.win ? 1 + (g.feats >= FEATS) + (g.low >= 0) : 0);
 // Momento ideal de golpeo que toca ahora: { at, wall } o null.
@@ -85,7 +86,7 @@ export function step(g, dt) {
   const f = g.foe, b = g.ball, me = g.me; g.clock += dt; const home = foeZ(g.push) + f.home; me.swing = Math.max(0, me.swing - dt); g.idle = Math.max(0, g.idle - dt); f.hit = Math.max(0, (f.hit || 0) - dt);
   if (g.state === 'wait') {
     g.wait -= dt; glide(me, 0, Math.min(dt, 0.02)); run(f, 0, home, 0.8, dt);
-    if (b.out && g.wait > 0.55) { b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; } else { b.out = false; b.x = me.x + 0.36; b.y = 0.15; b.z = PZ; }
+    if (b.out && g.wait > 0.55) { b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; } else { b.out = false; b.x = me.x + 0.28; b.y = 0.15; b.z = PZ; }
     if (g.wait <= 0) { g.state = 'live'; g.rally = 0; b.kind = 'n'; launch(g, (g.rnd() - 0.5) * 0.7, 1.05, 0.72); ev.push({ k: 'serve', x: b.x, y: b.y, z: b.z }); }
     return ev;
   }
@@ -102,7 +103,7 @@ const pace = (g) => Math.max(0.78, 1 - g.rally * 0.014);
 export const covers = (f, x, z) => gap(f, { x, z }) < f.cover;
 function judge(g, ev) {
   const b = g.ball, a = g.aim, left = b.T - b.age, x = Math.max(-0.97, Math.min(0.97, b.x + b.vx * left + (b.curl || 0) * 0.85 * left * left)); g.aim = null;
-  if (covers(a, x, a.to)) { g.gaps = 0; return; } const was = g.charge; g.gaps++; g.feats++; g.charge = Math.min(CHARGE, g.charge + 1); ev.push({ k: 'gap', x, y: 0, z: a.to, left, n: g.gaps, ready: was < CHARGE && g.charge === CHARGE });
+  if (covers(a, x, a.to)) { g.gaps = 0; g.easy = true; return; } const was = g.charge; g.gaps++; g.feats++; g.open = true; g.charge = Math.min(CHARGE, g.charge + 1); ev.push({ k: 'gap', x, y: 0, z: a.to, left, n: g.gaps, ready: was < CHARGE && g.charge === CHARGE });
 }
 export function swing(g, dir, lag = 0, kind = 'drive', force = 0.5) {
   const ev = [], s = g.shot, b = g.ball, me = g.me; if (!s || g.state !== 'live' || g.idle) return ev;
@@ -116,7 +117,7 @@ export function swing(g, dir, lag = 0, kind = 'drive', force = 0.5) {
 // Si repites golpe, te lee (los listos, antes). Si cambias, tarda en reaccionar; y más si es su punto débil.
 function react(g, kind) { const f = g.foe; f.wait = f.think * (g.same ? 1 - f.wit * (g.same > 1 ? 0.95 : 0.6) : 1.35) * (kind === f.weak ? (kind === 'lob' ? 2.2 : 1.6) : 1); }
 function strike(g, dir, q, wall, kind, force) {
-  const ev = [], s = g.shot, b = g.ball; g.early = null; g.me.swing = Math.max(g.me.swing, 0.2); g.me.dir = dir; g.rally++; g.best = Math.max(g.best, g.rally); g.streak = q === 2 ? g.streak + 1 : 0;
+  const ev = [], s = g.shot, b = g.ball; g.early = null; g.open = g.easy = false; g.me.swing = Math.max(g.me.swing, 0.2); g.me.dir = dir; g.rally++; g.best = Math.max(g.best, g.rally); g.streak = q === 2 ? g.streak + 1 : 0;
   const at = { x: b.x, y: b.y, z: b.z }, full = g.charge >= CHARGE;
   if (s.lob && q) { g.feats++; b.out = true; b.kind = 'power'; b.vx = (dir < 0 ? -1 : 1) * 1.5; b.vy = 1.5; b.vz = 0.9; ev.push({ k: 'out', ...at, q }); point(g, 1, 2, ev, at, 'out'); return ev; }
   const special = g.charge >= CHARGE; if (special) g.charge = 0; else g.charge = Math.min(CHARGE, g.charge + 1);
@@ -154,10 +155,10 @@ function tick(g, dt, ev) {
   for (const c of g.cookies) { c.age += dt; c.x += c.vx * dt; c.z += c.vz * dt; c.vy -= G * dt; c.y += c.vy * dt; if (c.y < 0) { c.y = 0; c.vy = Math.abs(c.vy) * 0.8; } } g.cookies = g.cookies.filter((c) => c.z > 0);
   if (r) ev.push({ k: r, ...at, mine: b.side < 0, splash: b.splash && b.n === 1 });
   if (b.side < 0) { // viene hacia ti
-    const s = g.shot; s.t += dt; const wall = s.a == null || s.t > s.a + LATE, to = (wall ? s.xb : s.x), side = to > 0 ? -0.36 : 0.36; me.face = -Math.sign(side); me.back = b.wall;
+    const s = g.shot; s.t += dt; const wall = s.a == null || s.t > s.a + LATE, to = (wall ? s.xb : s.x), side = to > 0 ? -0.28 : 0.28; me.face = -Math.sign(side); me.back = b.wall;
     glide(me, to + side, dt);
     if (g.early && s.t >= g.early.at) { const { dir, wall: w, kind, force } = g.early; ev.push(...strike(g, dir, 0, w, kind, force)); return; }
-    if (!f.stun && !g.nap) run(f, 0, foeZ(g.push) + f.home, 0.4, dt); // vuelve a su sitio sin prisa: ahí está el hueco
+    if (!f.stun && !g.nap) run(f, f.lean, foeZ(g.push) + f.home, 0.42, dt); // vuelve a su sitio sin prisa: ahí está el hueco
     if (s.red && r === 'wall') return point(g, -1, 1, ev, at, 'glass'); if (r === 'floor' && b.n === 2) return point(g, -1, 1, ev, at, 'double'); return;
   }
   glide(me, 0, dt * 0.55);
@@ -172,13 +173,14 @@ function tick(g, dt, ev) {
   } else run(f, f.x, f.z, 1, dt);
   for (const e of g.extra) { const q = fly(e, dt, g); if (awake && e.z > 0.6 && gap(f, e) < f.reach * 0.8) { e.gone = true; ev.push({ k: 'pop', x: e.x, y: e.y, z: e.z }); } else if (q === 'wall') return point(g, 1, 2, ev, { x: e.x, y: e.y, z: e.z }, 'glass'); } g.extra = g.extra.filter((e) => !e.gone);
   if (awake && playable(g, b) && gap(f, b) < f.reach && (!f.plan || f.plan.t < 0.03 || f.plan.t > 0.5)) return back(g, ev);
-  if (r === 'wall' && b.kind === 'power') return point(g, 1, 2, ev, at, 'glass'); if (r === 'floor' && b.n === 2) return point(g, 1, 1, ev, at, 'double');
+  if (r === 'wall' && b.kind === 'power') return point(g, 1, 2, ev, at, 'glass'); if (r === 'floor' && b.n === 2) return point(g, 1, g.open ? 2 : 1, ev, at, g.open ? 'open' : 'double');
 }
 function back(g, ev) {
   const b = g.ball, f = g.foe, burnt = b.kind === 'power' && g.power === 'fire', hard = b.kind === 'power'; g.rally++; g.extra = []; f.hit = 0.25; b.side = -1; b.wave = b.splash = b.low = false; b.curl = 0;
   const roll = g.rnd(), first = g.rally <= 2; b.kind = !hard && !first && roll < f.red ? 'red' : !first && roll > 1 - f.lob ? 'lob' : 'n'; b.lazy = f.trick === 'yawn' && b.kind === 'n' && g.rnd() < 0.55;
-  const T = { n: 1.02, red: 0.8, lob: 1.65 }[b.kind] / (b.kind === 'lob' ? 1 : f.pow) * (b.kind === 'lob' ? 1 : pace(g)) * (burnt ? 1.2 : 1) * (g.weak && b.kind !== 'lob' ? 0.9 : 1) * (0.93 + g.rnd() * 0.14);
-  aim(b, (g.rnd() * 2 - 1) * 0.72, b.kind === 'lob' ? 0.2 : 0.27 + g.rnd() * 0.06, T); if (burnt) f.stun = 1; g.shot = read(g); g.idle = 0;
+  const T = { n: 1.02, red: 0.8, lob: 1.65 }[b.kind] / (b.kind === 'lob' ? 1 : f.pow) * (b.kind === 'lob' ? 1 : pace(g)) * (burnt ? 1.2 : 1) * (g.easy && b.kind === 'n' ? 0.9 : 1) * (g.weak && b.kind !== 'lob' ? 0.9 : 1) * (0.93 + g.rnd() * 0.14);
+  aim(b, (g.rnd() * 2 - 1) * 0.72, b.kind === 'lob' ? 0.2 : 0.27 + g.rnd() * 0.06, T); if (burnt) f.stun = 1; g.shot = read(g); g.idle = 0; f.lean = (g.rnd() * 2 - 1) * f.roam; // no siempre vuelve al centro: el hueco cambia de sitio
+ 
   if (f.trick === 'cookies' && g.rnd() < 0.55) g.cookies = [-0.7, 0.7].map((x) => { const c = { x: b.x, y: b.y, z: b.z }; aim(c, x + (g.rnd() - 0.5) * 0.4, 0.3, T * (0.8 + g.rnd() * 0.15)); return c; });
   ev.push({ k: 'back', x: b.x, y: b.y, z: b.z, kind: b.kind, burnt });
 }

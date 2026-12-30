@@ -79,3 +79,7 @@ test('premia mandarla donde la bestia no está, con el gesto ya terminado', () =
   const e = hit(0.5, -1)[0], [, , g] = hit(0.5, -1); g.foe.v = 0; let f; while (!f) f = D.step(g, 1 / 240).find((x) => x.k === 'floor'); assert.ok(Math.abs(f.x - e.x) < 0.03 && Math.abs(f.z - e.z) < 0.03); // el premio sale donde bota
   for (let i = 1; i < D.RIVALS.length; i++) assert.ok(D.RIVALS[i].cover > D.RIVALS[i - 1].cover);
 });
+test('los espacios mandan: ganador al hueco vale doble y en sus manos vuelve antes', () => {
+  const rally = (fx, stuck) => { const g = D.newDuel({ rnd: () => 0.5 }); while (!g.shot || g.shot.t < g.shot.a) D.step(g, 1 / 240); g.foe.x = fx; g.foe.vx = 0; if (stuck) g.foe.v = 0; D.swing(g, -0.9); let e; while (!e) e = D.step(g, 1 / 240).find((x) => x.k === 'back' || x.k === 'point'); return [e, g.ball.T]; };
+  const [win] = rally(0.6, true); assert.equal(win.n, 2); assert.equal(win.how, 'open'); const [a, ta] = rally(-0.8), [b, tb] = rally(0.05); assert.equal(a.k, 'back'); assert.equal(b.k, 'back'); assert.ok(ta < tb);
+});
