@@ -2,13 +2,14 @@ import * as L from './logic.js';
 import { scene, placeClimber } from './scene.js';
 import { weightChart, bindChart } from './chart.js';
 import { dragon, beast, boss, chest, cauldron } from './art.js';
-import { REGIONS, RELICS, SHOP } from './world.js';
+import { REGIONS, RELICS, SHOP, BEASTS } from './world.js';
 import { METRICS, parseHealth, applyHealth, healthSummary } from './health.js';
 import { SLOTS, slotOf, buildReport, encode, lastSunday, reportDue } from './report.js';
 import { cleanMenu, modeFor, dayPlan, dayLabel, blockOf, dishTotals, firstOff, menuTargets, shopping, amount, recipes } from './menu.js';
 import { ideasFor, say, STARTERS, PLANS, QUESTS } from './coach.js';
 import * as fx from './fx.js';
 import { openCourt } from './game.js';
+import { RIVALS } from './duel.js';
 import { MAGIC, tagsOf } from './magic.js';
 import { putPhoto, getPhoto, dropPhoto, clearPhotos, photoStats, toJpeg } from './photos.js';
 import { estimate, readMenu, getAI, setAI, MODELS, AIError } from './ai.js';
@@ -796,16 +797,18 @@ function viewSport() {
     ${res ? `<div class="row"><span>${{ g: 'Partido ganado', p: 'Partido perdido', j: 'Jugado' }[res]}</span><button class="link" data-act="sportundo">Deshacer</button></div>` : `<div class="three">${[['g', 'Ganado'], ['p', 'Perdido'], ['j', 'Jugado']].map(([k, t]) => `<button class="btn quiet" data-act="played" data-id="${k}" data-k="pl-${k}">${t}</button>`).join('')}</div><div class="two">${duel ? `<button class="link" data-act="match" data-id="${duel.id}">Se aplaza</button>` : '<button class="link" data-act="sportoff">Hoy no juego</button>'}<button class="link" data-act="hurt">Tengo molestias</button></div>`}</div>`;
 }
 // ---------- la pista del dragón ----------
+const RIVAL_IDS = RIVALS.map((r) => r.id);
+const rivalCards = () => L.ladder(S, RIVAL_IDS).map((r) => { const b = BEASTS.find((x) => x.id === r.id); return { ...r, name: b.name, art: beast(b.look), dead: beast(b.look, true) }; });
 function viewCourt(now) {
-  const n = L.gamesLeft(S, now), best = S.game.best ? `Récord: ${fmt.num(S.game.best)}` : 'Pádel contra una bestia, en 2 minutos';
-  return `<section><div class="card courtcard"><div class="grow"><h2>La pista del dragón</h2><p class="small">${n ? `${n === 1 ? '1 partida lista' : `${n} partidas listas`}. ${best}` : `Apunta una comida y se abre una partida. ${S.game.best ? best : ''}`}</p></div>${n ? '<button class="btn" data-act="play" data-k="play">Jugar</button>' : icon('lock')}</div></section>`;
+  const n = L.gamesLeft(S, now), r = rivalCards(), foe = r.find((x) => x.open && !x.stars), total = r.reduce((a, x) => a + x.stars, 0), tale = foe ? `Te espera: ${esc(foe.name)}` : `Escalera completa, ${total} de ${r.length * 3} estrellas`;
+  return `<section><div class="card courtcard"><div class="grow"><h2>La pista del dragón</h2><p class="small">${n ? `${n === 1 ? '1 partida lista' : `${n} partidas listas`}. ${tale}` : `Apunta una comida y se abre una partida. ${tale}`}</p></div>${n ? '<button class="btn" data-act="play" data-k="play">Jugar</button>' : icon('lock')}</div></section>`;
 }
 function playCourt() {
-  const now = L.today(), m = L.summary(S, now), b = L.beastState(S, L.weekIndex(S, now)), look = b?.look || L.BOSSES[0].look;
+  const now = L.today(), rivals = rivalCards(), at = rivals.findIndex((x) => x.open && !x.stars);
   if (!L.gamesLeft(S, now)) return;
   close();
-  openCourt({ dragon: art(m, 'happy'), foe: beast(look), foeDead: beast(look, true), foeName: b ? `la bestia de la semana, ${esc(b.name)}` : 'la bestia', left: () => L.gamesLeft(S, L.today()),
-    onServe: () => { L.startGame(S, L.today()); save(); }, onEnd: (score) => { const r = L.endGame(S, score); save(); return r; }, onClose: () => render() });
+  openCourt({ dragon: art(L.summary(S, now), 'happy'), rivals, at: at < 0 ? 0 : at, powers: L.powersReady(S, now), hints: !S.game.stars[RIVAL_IDS[0]], left: () => L.gamesLeft(S, L.today()),
+    onServe: () => { L.startGame(S, L.today()); save(); }, onEnd: (e) => { const r = L.endDuel(S, RIVAL_IDS, e.id, e.win, e.stars); save(); return { ...r, rivals: rivalCards() }; }, onClose: () => render() });
 }
 
 // ---------- combates de liga ----------

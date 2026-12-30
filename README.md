@@ -60,7 +60,11 @@ Fruta, verdura y legumbre dan 5 XP por tipo y día; el pescado, 10. Los cuatro e
 
 ## La pista del dragón
 
-Un juego de pádel de 2 minutos y medio como máximo. Cada momento de comida apuntado abre una partida, sea lo que sea lo que hayas comido, y se guardan hasta 5 de un día para otro. No da XP, monedas ni racha. Está pensado para antes o después de comer, no para durante. `demo.html` permite probarlo sin límite y sin guardar nada.
+Un duelo de pádel de 2 minutos y medio como máximo. Cada punto empuja al rival hacia su cristal; con 4 de ventaja, sale por él. Dos voleas cargan la pala: entonces se deja pasar la bola y se le pega al salir del cristal para soltar el golpe especial. Las bolas rojas hay que volearlas.
+
+Hay 8 rivales, cada uno con su manía, y 5 golpes. La Llamarada está siempre; los otros cuatro los preparan la fruta, la verdura, la legumbre y el pescado de hoy o de ayer.
+
+Cada momento de comida apuntado abre una partida, sea lo que sea lo que hayas comido, y se guardan hasta 5 de un día para otro. No da XP, monedas ni racha. Está pensado para antes o después de comer, no para durante. `demo.html` permite probarlo sin límite y sin guardar nada.
 
 ## Informe para el nutricionista
 
@@ -111,7 +115,7 @@ npm test
 - `js/fx.js`: confeti, fuego y puntos flotantes
 - `js/magic.js`: ingredientes mágicos
 - `js/photos.js`: diario de fotos
-- `js/court.js`: reglas del juego de pádel
+- `js/duel.js`: reglas del duelo de pádel
 - `js/game.js`: dibujo y controles del juego
 - `js/menu.js`: menú pautado, rotación y compra
 - `js/report.js`, `informe.html`, `js/informe.js`: informe semanal

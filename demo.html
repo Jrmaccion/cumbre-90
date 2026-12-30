@@ -11,20 +11,19 @@
 </head>
 <body>
 <main style="padding-top:max(40px, env(safe-area-inset-top))">
-  <section><h1>La pista del dragón</h1><p>Demo del juego de Cumbre. Juega las veces que quieras: no guarda récord ni toca tus datos.</p>
+  <section><h1>La pista del dragón</h1><p>Demo del juego de Cumbre, con los 8 rivales y los 5 golpes especiales abiertos. No guarda nada ni toca tus datos.</p>
   <button class="btn wide" id="play">Jugar</button><a class="btn quiet wide" href="./" style="text-decoration:none">Ir a Cumbre</a></section>
 </main>
 <noscript>El juego necesita JavaScript.</noscript>
 <script type="module">
 import { openCourt } from './js/game.js';
+import { RIVALS, POWERS } from './js/duel.js';
 import { dragon, beast } from './js/art.js';
 import { BEASTS } from './js/world.js';
-let best = 0;
-const play = () => {
-  const b = BEASTS[Math.floor(Math.random() * BEASTS.length)];
-  openCourt({ dragon: dragon({ stage: 2, mood: 'happy' }), foe: beast(b.look), foeDead: beast(b.look, true), foeName: b.name, left: () => 99, onServe() {}, onClose() {},
-    onEnd: (n) => { const record = n > best; best = Math.max(best, n); return { best, record }; } });
-};
+const won = {}; let at = 0;
+const list = () => RIVALS.map((r) => { const b = BEASTS.find((x) => x.id === r.id); return { id: r.id, name: b.name, art: beast(b.look), dead: beast(b.look, true), stars: won[r.id] || 0, open: true }; });
+const play = () => openCourt({ dragon: dragon({ stage: 2, mood: 'happy' }), rivals: list(), at, powers: POWERS.map((p) => p.id), hints: !won.golem, left: () => 99, onServe() {}, onClose() {},
+  onEnd: (e) => { const first = !won[e.id]; at = RIVALS.findIndex((r) => r.id === e.id); if (e.win) won[e.id] = Math.max(won[e.id] || 0, e.stars); return { rivals: list(), opened: e.win && first && at < RIVALS.length - 1 }; } });
 document.getElementById('play').addEventListener('click', play); play();
 </script>
 </body>
