@@ -70,11 +70,60 @@ test('día perfecto y límite de antojos', () => {
   assert.equal(L.dayStats(s, day(1)).xp, 80 + 45);
 });
 
-test('reto semanal', () => {
-  const s = mk(); s.weekly[0] = 'move3';
-  for (let i = 0; i < 3; i++) L.setHabit(s, day(i), 'move', 1);
-  assert.equal(L.challengeProgress(s, 0).done, true);
+test('bestia: el punto débil golpea doble y la vida se adapta', () => {
+  const s = mk(); s.weekly[0] = { id: 'troll', hp: 100 };
+  const a = L.beastState(s, 0).hp;
+  L.setHabit(s, S, 'move', 1); assert.equal(L.beastState(s, 0).hp, a - 20);
+  L.setHabit(s, S, 'sleep', 1); assert.equal(L.beastState(s, 0).hp, a - 30);
+  assert.equal(L.pickBeast(s, 0).hp, 250);
+  assert.equal(L.pickBeast(s, 1).hp, 200);
   assert.equal(L.weekIndex(s, day(7)), 1);
+});
+
+test('comida: rellena misiones y borrarla lo deshace', () => {
+  const s = mk();
+  const m = L.addMeal(s, S, { name: 'Pollo con ensalada', kcal: 520.4, protein: 40, veg: 2 });
+  assert.equal(s.days[S].h.protein[0], 1); assert.equal(s.days[S].h.veg[0], 2);
+  assert.deepEqual(L.mealTotals(s, S), { n: 1, kcal: 520, protein: 40 });
+  L.removeMeal(s, S, m.id);
+  assert.equal(s.days[S].h.protein, undefined); assert.equal(s.days[S].h.veg, undefined);
+  assert.equal(L.mealTotals(s, S).n, 0);
+});
+
+test('comidas frecuentes: agrupa por nombre y ordena por uso', () => {
+  const s = mk();
+  for (const n of ['Tostada', 'tostada ', 'Lentejas']) L.addMeal(s, S, { name: n, kcal: 300 });
+  const f = L.frequentMeals(s, S);
+  assert.equal(f.length, 2); assert.equal(f[0].count, 2);
+});
+
+test('cofre: uno por día activo, el primero trae reliquia y no se repiten', () => {
+  const s = mk(); assert.equal(L.openChest(s, S), null);
+  for (let i = 0; i < 300; i++) { active(s, day(i)); assert.ok(L.openChest(s, day(i))); }
+  assert.ok(s.chests[S].relic); assert.equal(L.openChest(s, S), null);
+  const got = Object.values(s.chests).map((c) => c.relic).filter(Boolean);
+  assert.equal(new Set(got).size, got.length); assert.equal(got.length, 16);
+});
+
+test('tienda: no deja gastar de más y comprar dos veces no cobra dos veces', () => {
+  const s = mk(); assert.equal(L.buy(s, 'moss', 50), false);
+  for (let i = 0; i < 10; i++) { active(s, day(i)); L.openChest(s, day(i)); }
+  const c = L.summary(s, day(10)).coins; assert.ok(c >= 150);
+  assert.ok(L.buy(s, 'moss', c)); assert.ok(L.buy(s, 'moss', 0));
+  assert.equal(L.summary(s, day(10)).coins, c - 120); assert.equal(s.equip.color, 'moss');
+});
+
+test('el dragón crece con días activos y no retrocede con un parón', () => {
+  const s = mk(); for (let i = 0; i < 3; i++) active(s, day(i));
+  assert.equal(L.summary(s, day(2)).stage.name, 'Cría');
+  assert.equal(L.summary(s, day(60)).stage.name, 'Cría');
+});
+
+test('actualiza datos de la primera versión', () => {
+  const s = JSON.parse(JSON.stringify(mk()));
+  for (const k of ['meals', 'chests', 'owned', 'equip', 'dragon']) delete s[k];
+  s.weekly = { 0: 'steps5' };
+  assert.ok(L.isValidState(L.upgrade(s))); assert.deepEqual(s.weekly, {});
 });
 
 test('ritmo: necesita datos y detecta la bajada', () => {

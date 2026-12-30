@@ -1,8 +1,8 @@
 # Cumbre
 
-App web gamificada para perder peso en un año. Tu progreso es la subida a una montaña: sales del campo base con tu peso actual y la cumbre es tu objetivo.
+App web gamificada para perder peso en un año. El faro de la cima se apagó y subes a encenderlo: cada kilo te acerca a la cumbre, y tus hábitos crían al dragón que te acompaña.
 
-Sin cuentas, sin servidor y sin dependencias. Los datos se guardan solo en tu dispositivo; en este repositorio no hay ninguno.
+Sin cuentas y sin servidor. Los datos se guardan solo en tu dispositivo; en este repositorio no hay ninguno.
 
 ## Publicarla con GitHub Pages
 
@@ -16,19 +16,28 @@ Con una cuenta gratuita de GitHub, el repositorio tiene que ser público para us
 
 Abre la dirección en Safari, toca **Compartir > Añadir a pantalla de inicio** y ábrela desde el icono. Hazlo antes de empezar: Safari y la app instalada no comparten datos.
 
+## Calcular calorías con una foto
+
+Es opcional y usa la API de Claude con tu propia clave, que se paga por uso aparte de la suscripción de Claude. Se activa en **Ajustes**. La clave se guarda solo en el móvil y no entra en las copias. **No la subas nunca al repositorio.** Conviene ponerle un límite de gasto mensual en la consola.
+
+Las webs de `TU-USUARIO.github.io` comparten almacenamiento: otra página tuya en ese dominio podría leer la clave.
+
 ## Cómo se juega
 
 | Acción | XP |
 |---|---|
-| Pesarte | 10 |
-| Cada misión cumplida | 10 |
+| Pesarte, apuntar una comida (hasta 4) o cumplir una misión | 10 |
 | Día perfecto (todas las misiones) | 20 |
 | Superar un antojo (máximo 3 al día) | 15 |
-| Reto semanal | 100 |
-| Conquistar un campo (10 % del camino) | 150 |
+| Derrotar a la bestia semanal | 100 |
+| Llegar a un lugar nuevo (10 % del camino) | 150 |
 
-- **Racha:** un día cuenta con 3 acciones. Cada 7 días activos ganas un refugio (máximo 2), que cubre un día en blanco.
-- **Peso:** los campos usan la tendencia (media móvil exponencial), no el dato de un día, y no se pierden si rebotas.
+- **Contar mi día:** una pregunta por pantalla y solo lo que falte. Las comidas rellenan solas proteína y fruta y verdura.
+- **Dragón:** crece con los días activos (3 acciones). Si paras, duerme; no enferma ni retrocede.
+- **Cofres:** uno por día activo, con monedas y a veces una reliquia. No hay compras con dinero.
+- **Bestia semanal:** la XP de la semana es daño, doble en su punto débil. Su vida se ajusta a tu semana anterior.
+- **Racha:** cada 7 días activos ganas un refugio (máximo 2), que cubre un día en blanco.
+- **Peso:** los lugares usan la tendencia (media móvil exponencial), no el dato de un día, y no se pierden si rebotas.
 - **Seguridad:** no acepta planes de más de 1 kg o del 1 % del peso por semana, ni objetivos con IMC inferior a 18,5.
 
 ## Desarrollo
@@ -43,7 +52,10 @@ npm test
 
 - `js/logic.js`: reglas y cálculos, sin DOM
 - `js/app.js`: pantallas y acciones
-- `js/scene.js`, `js/chart.js`: montaña y gráfica
+- `js/world.js`: lugares, bestias, reliquias y tienda
+- `js/ai.js`: estimación de comidas
+- `js/scene.js`, `js/art.js`, `js/chart.js`: montaña, criaturas y gráfica
+- `js/vendor/anthropic.js`: SDK oficial `@anthropic-ai/sdk` 1.25.0 empaquetado con esbuild para navegador
 - `sw.js`: uso sin conexión. Si añades archivos, inclúyelos en `FILES` y cambia el número de `CACHE`
 
 Esta app ofrece orientación general y no sustituye el consejo médico.

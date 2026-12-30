@@ -1,8 +1,12 @@
 // Reglas del juego y cálculos. Sin DOM: todo son funciones puras sobre `state`,
 // así que corregir o borrar un registro recalcula XP, rachas y logros solo.
 
-export const XP = { weigh: 10, habit: 10, perfect: 20, craving: 15, challenge: 100, camp: 150 };
+import { BEASTS, RELICS, STAGES, SHOP } from './world.js';
+
+export const XP = { weigh: 10, habit: 10, meal: 10, perfect: 20, craving: 15, beast: 100, camp: 150 };
+export const COINS = { beast: 60, camp: 100 };
 export const MAX_CRAVINGS_XP = 3;
+export const MAX_MEALS_XP = 4;
 export const ACTIVE_MIN = 3;   // acciones para que un día cuente en la racha
 export const MAX_SHIELDS = 2;
 export const CAMPS = 10;
@@ -18,20 +22,9 @@ export const HABITS = [
   { id: 'nodrink', name: 'Sin alcohol ni refrescos', icon: 'glass', type: 'check', target: 1, unit: '', on: false },
 ];
 
-export const CHALLENGES = [
-  { id: 'steps5', habit: 'steps', need: 5, name: 'Piernas de montaña', text: 'Cumple tus pasos 5 días' },
-  { id: 'weigh5', habit: 'weigh', need: 5, name: 'Altímetro calibrado', text: 'Pésate 5 días' },
-  { id: 'move3', habit: 'move', need: 3, name: 'Tres ascensos', text: 'Entrena o muévete 30 min, 3 días' },
-  { id: 'veg4', habit: 'veg', need: 4, name: 'Mochila verde', text: 'Completa fruta y verdura 4 días' },
-  { id: 'kitchen5', habit: 'kitchen', need: 5, name: 'Cocina cerrada', text: 'No piques tras la cena 5 días' },
-  { id: 'perfect2', habit: 'perfect', need: 2, name: 'Cielo despejado', text: 'Consigue 2 días perfectos' },
-  { id: 'sleep5', habit: 'sleep', need: 5, name: 'Buen vivac', text: 'Duerme 7 horas 5 noches' },
-  { id: 'protein5', habit: 'protein', need: 5, name: 'Combustible', text: 'Proteína en cada comida 5 días' },
-];
-
 export const RANKS = [
-  [1, 'Paseante'], [3, 'Excursionista'], [5, 'Senderista'], [8, 'Montañero'],
-  [11, 'Escalador'], [14, 'Alpinista'], [17, 'Guía de alta montaña'], [20, 'Leyenda de la cumbre'],
+  [1, 'Aprendiz'], [3, 'Caminante'], [5, 'Explorador del valle'], [8, 'Rastreador'],
+  [11, 'Domador de cumbres'], [14, 'Jinete de dragón'], [17, 'Guardián del faro'], [20, 'Leyenda viva'],
 ];
 
 // ---------- fechas (cadenas AAAA-MM-DD en hora local) ----------
@@ -58,8 +51,17 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
     v: 1, start, startWeight, goalWeight, goalDate, profile,
     habits: structuredClone(habits),
     weights: { [start]: startWeight },
-    waist: {}, days: {}, weekly: {}, rewards: {}, plans: [], seen: [], lastBackup: null,
+    waist: {}, days: {}, meals: {}, weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
+    rewards: {}, plans: [], seen: [], lastBackup: null,
   };
+}
+
+// Añade lo que falte a datos guardados con una versión anterior.
+export function upgrade(s) {
+  if (!s || typeof s !== 'object') return s;
+  s.meals ??= {}; s.chests ??= {}; s.owned ??= []; s.equip ??= { color: 'ember', hat: null }; s.dragon ??= '';
+  for (const w of Object.keys(s.weekly || {})) if (typeof s.weekly[w] !== 'object') delete s.weekly[w];
+  return s;
 }
 
 export function isValidState(s) {
@@ -72,6 +74,11 @@ export function isValidState(s) {
     && Array.isArray(s.plans) && s.plans.every((p) => obj(p) && typeof p.if === 'string' && typeof p.then === 'string')
     && Array.isArray(s.seen) && Array.isArray(s.habits) && s.habits.length
     && s.habits.every((h) => obj(h) && /^[\w-]+$/.test(h.id) && typeof h.name === 'string' && num(h.target) && h.target > 0 && ['number', 'count', 'check'].includes(h.type))
+    && obj(s.meals) && Object.entries(s.meals).every(([d, a]) => date(d) && Array.isArray(a) && a.every((m) => obj(m)
+      && typeof m.name === 'string' && /^[\w-]+$/.test(m.id) && num(m.kcal) && num(m.protein) && num(m.veg)))
+    && obj(s.chests) && Object.entries(s.chests).every(([d, c]) => date(d) && obj(c) && num(c.coins))
+    && Object.values(s.weekly).every((w) => obj(w) && num(w.hp) && BEASTS.some((b) => b.id === w.id))
+    && Array.isArray(s.owned) && obj(s.equip) && typeof s.dragon === 'string'
     && Object.entries(s.weights).every(([d, w]) => date(d) && num(w))
     && Object.entries(s.waist).every(([d, w]) => date(d) && num(w))
     && Object.entries(s.days).every(([d, x]) => date(d) && obj(x) && obj(x.h) && num(x.n)
@@ -92,6 +99,39 @@ export function addCraving(s, date) {
   day.c = (day.c || 0) + 1;
 }
 
+// ---------- comidas ----------
+// Una comida apuntada rellena sola las misiones de proteína y de fruta y verdura.
+export const PROTEIN_MIN = 20;
+function bump(s, date, id, n) {
+  if (!n || !s.habits.find((h) => h.id === id)?.on) return 0;
+  setHabit(s, date, id, Math.max(0, (s.days[date]?.h[id]?.[0] || 0) + n));
+  return n;
+}
+export function addMeal(s, date, { name, kcal, protein = 0, veg = 0 }, id = `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`) {
+  const meal = { id, name, kcal: Math.round(kcal), protein: Math.round(protein), veg: Math.round(veg) };
+  meal.fp = bump(s, date, 'protein', meal.protein >= PROTEIN_MIN ? 1 : 0);
+  meal.fv = bump(s, date, 'veg', meal.veg);
+  (s.meals[date] ??= []).push(meal);
+  return meal;
+}
+export function removeMeal(s, date, id) {
+  const m = (s.meals[date] || []).find((x) => x.id === id);
+  if (!m) return;
+  bump(s, date, 'protein', -(m.fp || 0)); bump(s, date, 'veg', -(m.fv || 0));
+  s.meals[date] = s.meals[date].filter((x) => x.id !== id);
+  if (!s.meals[date].length) delete s.meals[date];
+}
+export const mealTotals = (s, date) => (s.meals[date] || []).reduce((a, m) => ({ n: a.n + 1, kcal: a.kcal + m.kcal, protein: a.protein + m.protein }), { n: 0, kcal: 0, protein: 0 });
+// Tus comidas más repetidas de los últimos 60 días, para apuntarlas con un toque.
+export function frequentMeals(s, now, max = 6) {
+  const by = new Map();
+  for (const d of Object.keys(s.meals).filter((x) => x >= addDays(now, -60)).sort()) for (const m of s.meals[d]) {
+    const k = m.name.trim().toLowerCase();
+    by.set(k, { ...m, count: (by.get(k)?.count || 0) + 1, last: d });
+  }
+  return [...by.values()].sort((a, b) => b.count - a.count || (a.last < b.last ? 1 : -1)).slice(0, max);
+}
+
 const isDone = (e) => !!e && e[0] >= e[1];
 
 export function dayStats(s, date) {
@@ -100,9 +140,10 @@ export function dayStats(s, date) {
   const weighed = s.weights[date] != null;
   const perfect = !!day && day.n > 0 && done >= day.n;
   const cravings = day?.c || 0;
-  const xp = done * XP.habit + (weighed ? XP.weigh : 0) + (perfect ? XP.perfect : 0)
+  const meals = s.meals[date]?.length || 0;
+  const xp = Math.min(meals, MAX_MEALS_XP) * XP.meal + done * XP.habit + (weighed ? XP.weigh : 0) + (perfect ? XP.perfect : 0)
     + Math.min(cravings, MAX_CRAVINGS_XP) * XP.craving;
-  return { done, weighed, perfect, cravings, xp, active: done + (weighed ? 1 : 0) >= ACTIVE_MIN };
+  return { done, weighed, perfect, cravings, meals, xp, active: done + (weighed ? 1 : 0) + (meals ? 1 : 0) >= ACTIVE_MIN };
 }
 
 // ---------- racha: cada 7 días activos ganas un refugio que cubre un día en blanco ----------
@@ -206,26 +247,68 @@ export function nutrition(s, now) {
   };
 }
 
-// ---------- reto semanal ----------
+// ---------- bestia semanal ----------
 export const weekIndex = (s, date) => Math.floor(diffDays(s.start, date) / 7);
+const weekDays = (s, week) => Array.from({ length: 7 }, (_, i) => addDays(s.start, week * 7 + i));
 
-export function pickChallenge(s, week) {
-  const on = new Set(activeHabits(s).map((h) => h.id));
-  const pool = CHALLENGES.filter((c) => c.habit === 'weigh' || c.habit === 'perfect' || on.has(c.habit));
-  return pool[week % pool.length].id;
+// La vida se ajusta a tu semana anterior: exigente, pero siempre alcanzable a tu ritmo.
+export function pickBeast(s, week) {
+  const on = new Set([...activeHabits(s).map((h) => h.id), 'weigh', 'meals']);
+  const pool = BEASTS.filter((b) => on.has(b.weak));
+  const last = week > 0 ? weekDays(s, week - 1).reduce((a, d) => a + dayStats(s, d).xp, 0) : 0;
+  const hp = week > 0 ? Math.min(650, Math.max(200, Math.round((last * 0.9) / 10) * 10)) : 250;
+  return { id: pool[week % pool.length].id, hp };
 }
 
-export function challengeProgress(s, week) {
-  const c = CHALLENGES.find((x) => x.id === s.weekly[week]);
-  if (!c) return null;
-  let have = 0;
-  for (let i = 0; i < 7; i++) {
-    const d = addDays(s.start, week * 7 + i);
-    if (c.habit === 'weigh') have += s.weights[d] != null;
-    else if (c.habit === 'perfect') have += dayStats(s, d).perfect;
-    else have += isDone(s.days[d]?.h[c.habit]);
+// Cada punto de experiencia del día es un punto de daño, y el punto débil golpea doble.
+export function dayDamage(s, date, weak) {
+  const st = dayStats(s, date);
+  const extra = weak === 'weigh' ? (st.weighed ? XP.weigh : 0)
+    : weak === 'meals' ? Math.min(st.meals, MAX_MEALS_XP) * XP.meal
+      : isDone(s.days[date]?.h[weak]) ? XP.habit : 0;
+  return st.xp + extra;
+}
+export function beastState(s, week) {
+  const w = s.weekly[week], b = w && BEASTS.find((x) => x.id === w.id);
+  if (!b) return null;
+  const dmg = weekDays(s, week).reduce((a, d) => a + dayDamage(s, d, b.weak), 0);
+  return { ...b, max: w.hp, hp: Math.max(0, w.hp - dmg), dead: dmg >= w.hp };
+}
+
+// ---------- cofres: uno por día activo ----------
+function rand(seed) { // determinista, para que recargar no cambie el botín
+  let h = 2166136261;
+  for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+export const pendingChests = (s, now) => Array.from({ length: 7 }, (_, i) => addDays(now, i - 6))
+  .filter((d) => d >= s.start && !s.chests[d] && dayStats(s, d).active);
+export const relicsOwned = (s) => new Set(Object.values(s.chests).map((c) => c.relic).filter(Boolean));
+export function openChest(s, date) {
+  if (s.chests[date] || !dayStats(s, date).active) return null;
+  const n = Object.keys(s.chests).length, have = relicsOwned(s);
+  const left = RELICS.filter((r) => !have.has(r.id));
+  const loot = { coins: 10 + Math.floor(rand(`${date}c${n}`) * 21) };
+  if (left.length && (n === 0 || rand(`${date}r${n}`) < 0.25)) loot.relic = left[Math.floor(rand(`${date}w${n}`) * left.length)].id;
+  s.chests[date] = loot;
+  return loot;
+}
+
+// ---------- dragón: crece con tus días activos y nunca enferma ni muere ----------
+export function dragonStage(days) {
+  const i = STAGES.findLastIndex((x) => days >= x.days), next = STAGES[i + 1] || null;
+  return { index: i, name: STAGES[i].name, next, left: next ? next.days - days : 0 };
+}
+export function buy(s, id, coins) {
+  const it = SHOP.find((x) => x.id === id);
+  if (!it) return false;
+  if (it.cost && !s.owned.includes(id)) {
+    if (coins < it.cost) return false;
+    s.owned.push(id);
   }
-  return { ...c, have, done: have >= c.need };
+  s.equip[it.kind] = it.kind === 'hat' && s.equip.hat === id ? null : id;
+  return true;
 }
 
 // ---------- niveles ----------
@@ -242,16 +325,19 @@ export function summary(s, now) {
   const cs = camps(s, pts);
   const current = pts.at(-1).trend;
   const st = streak(s, now);
-  let xp = 0, perfect = 0, cravings = 0, steps = 0;
-  const dates = new Set([...Object.keys(s.days), ...Object.keys(s.weights)]);
+  let xp = 0, perfect = 0, cravings = 0, steps = 0, activeDays = 0, meals = 0;
+  const dates = new Set([...Object.keys(s.days), ...Object.keys(s.weights), ...Object.keys(s.meals)]);
   for (const d of dates) {
     const x = dayStats(s, d);
-    xp += x.xp; perfect += x.perfect; cravings += x.cravings;
+    xp += x.xp; perfect += x.perfect; cravings += x.cravings; activeDays += x.active; meals += x.meals;
     steps += s.days[d]?.h.steps?.[0] || 0;
   }
-  const challenges = Object.keys(s.weekly).filter((w) => challengeProgress(s, +w)?.done).length;
+  const beasts = Object.keys(s.weekly).filter((w) => beastState(s, +w)?.dead).length;
   const reached = cs.filter((c) => c.date).length;
-  xp += challenges * XP.challenge + reached * XP.camp;
+  xp += beasts * XP.beast + reached * XP.camp;
+  const coins = Object.values(s.chests).reduce((a, c) => a + c.coins, 0) + beasts * COINS.beast + reached * COINS.camp
+    - s.owned.reduce((a, id) => a + (SHOP.find((x) => x.id === id)?.cost || 0), 0);
+  const stage = dragonStage(activeDays);
   const lv = levelOf(xp);
   const low = Math.min(...pts.map((p) => p.trend));
   const lostPct = (1 - low / s.startWeight) * 100;
@@ -265,15 +351,17 @@ export function summary(s, now) {
     B('comeback', 'El regreso', 'Vuelve tras 3 días o más de parón', +st.comeback, 1),
     B('perfect10', 'Diez de diez', '10 días perfectos', perfect, 10),
     B('crave10', 'Mente fría', 'Supera 10 antojos', cravings, 10),
-    B('chal5', 'Aventurero', 'Completa 5 retos semanales', challenges, 5),
+    B('beast5', 'Cazabestias', 'Derrota a 5 bestias', beasts, 5),
+    B('hatch', 'Ha nacido', 'Haz eclosionar tu huevo', activeDays, 3),
+    B('meals50', 'Cronista del banquete', 'Apunta 50 comidas', meals, 50),
     B('steps100', 'Travesía', '100.000 pasos en total', steps, 1e5),
     B('steps1m', 'Un millón', '1.000.000 de pasos en total', steps, 1e6),
     B('pct5', 'Menos 5 %', 'Pierde el 5 % de tu peso inicial', Math.floor(lostPct * 10 + 1e-6) / 10, 5),
-    B('half', 'Media montaña', 'Llega al campo 5', reached, 5),
+    B('half', 'Media montaña', 'Llega al Mirador del Gigante', reached, 5),
     B('summit', 'Cumbre', 'Alcanza tu peso objetivo', reached, CAMPS),
     B('level10', 'Veterano', 'Llega al nivel 10', lv.level, 10),
   ];
-  return { pts, camps: cs, current, progress, reached, next: cs.find((c) => !c.date) || null, streak: st, xp, level: lv, badges, perfect, cravings, steps, challenges };
+  return { pts, camps: cs, current, progress, reached, next: cs.find((c) => !c.date) || null, streak: st, xp, level: lv, badges, perfect, cravings, steps, beasts, coins: Math.max(0, coins), activeDays, meals, stage };
 }
 
 // Comparación de los últimos 7 días con los 7 anteriores.

@@ -1,6 +1,9 @@
 import * as L from './logic.js';
 import { scene, placeClimber } from './scene.js';
 import { weightChart, bindChart } from './chart.js';
+import { dragon, beast, chest } from './art.js';
+import { REGIONS, RELICS, SHOP } from './world.js';
+import { estimate, getAI, setAI, MODELS, AIError } from './ai.js';
 
 const KEY = 'cumbre.v1';
 const $ = (q, r = document) => r.querySelector(q);
@@ -37,6 +40,10 @@ const P = {
   left: '<path d="m15 5-7 7 7 7"/>', right: '<path d="m9 5 7 7-7 7"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>',
   today: '<path d="m3 19 6-10 4 6 2-3 6 7ZM16 6h0"/>', chart: '<path d="M4 5v15h16M7 9l4 5 3-2 5 4"/>',
   route: '<path d="M6 21V4l11 4-11 4"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  shield: '<path d="M12 3 5 6v6c0 5 3 7.5 7 9 4-1.5 7-4 7-9V6Z"/>', crown: '<path d="m4 8 4 4 4-7 4 7 4-4-2 11H6Z"/>',
+  coin: '<circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10h4M9.5 14h5"/>', camera: '<path d="M4 8h4l2-3h4l2 3h4v11H4Z"/><circle cx="12" cy="13" r="3.5"/>',
+  pen: '<path d="m5 19 1-4L16 5l3 3L9 18Z"/>', chest: '<path d="M4 11V9a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2M4 11h16v8H4ZM12 10v4"/>', sword: '<path d="M20 4 9 15M20 4h-4L7 13l4 4 9-9ZM5 14l5 5M7 17l-3 3"/>',
+  dragon: '<path d="M5 20c0-7 2-9 5-10L8 4l5 4c5 0 7 3 7 6l-5 1c0 3 1 4 1 5ZM14 11h0"/>',
   wave: '<path d="M3 9c3-4 6 4 9 0s6 4 9 0M3 16c3-4 6 4 9 0s6 4 9 0"/>',
 };
 const icon = (n) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.star}</svg>`;
@@ -47,7 +54,7 @@ function load() {
   let raw = null;
   try { raw = localStorage.getItem(KEY); } catch { return; }
   if (!raw) return;
-  try { const s = JSON.parse(raw); if (L.isValidState(s)) { S = s; return; } } catch { /* se guarda aparte */ }
+  try { const s = L.upgrade(JSON.parse(raw)); if (L.isValidState(s)) { S = s; return; } } catch { /* se guarda aparte */ }
   localStorage.setItem(`${KEY}.dañado`, raw); // nunca se sobrescribe un dato que no sabemos leer
 }
 function save() {
@@ -68,26 +75,30 @@ function commit(msg) {
   const mark = (id, o) => { if (!S.seen.includes(id)) { S.seen.push(id); fresh.push(o); } };
   m.camps.filter((c) => c.date).forEach((c) => mark(`c${c.n}`, { big: true, camp: c }));
   m.badges.filter((b) => b.got).forEach((b) => mark(`b-${b.id}`, { text: `Insignia nueva: ${b.name}` }));
-  const w = L.weekIndex(S, now), ch = L.challengeProgress(S, w);
-  if (ch?.done) mark(`w${w}`, { text: `Reto semanal superado: +${L.XP.challenge} XP` });
+  const w = L.weekIndex(S, now), bs = L.beastState(S, w);
+  if (bs?.dead) mark(`w${w}`, { beast: bs });
+  if (m.stage.index) mark(`d${m.stage.index}`, { grown: m.stage });
   if (m.level.level > 1) mark(`l${m.level.level}`, { text: `Nivel ${m.level.level}: ${m.level.rank}` });
   if (fresh.length) save();
   const camp = fresh.filter((f) => f.big).at(-1);
   if (camp) return party(camp.camp);
+  const grown = fresh.find((f) => f.grown), slain = fresh.find((f) => f.beast);
+  if (grown) return grownSheet(grown.grown);
+  if (slain) return slainSheet(slain.beast);
   const t = fresh.at(-1)?.text || msg;
   if (t) toast(t);
 }
 
 // ---------- pantallas ----------
-const TABS = [['hoy', 'Hoy', 'today'], ['progreso', 'Progreso', 'chart'], ['ruta', 'Ruta', 'route'], ['ajustes', 'Ajustes', 'gear']];
+const TABS = [['hoy', 'Hoy', 'today'], ['progreso', 'Progreso', 'chart'], ['ruta', 'Ruta', 'route'], ['dragon', 'Dragón', 'dragon'], ['ajustes', 'Ajustes', 'gear']];
 
 function render() {
   if (!S) return renderOnboarding();
   const now = L.today(), week = L.weekIndex(S, now);
-  if (week >= 0 && !S.weekly[week]) { S.weekly[week] = L.pickChallenge(S, week); save(); }
+  if (week >= 0 && !S.weekly[week]) { S.weekly[week] = L.pickBeast(S, week); save(); }
   const key = document.activeElement?.dataset?.k;
   const m = L.summary(S, now);
-  app.innerHTML = { hoy: viewToday, progreso: viewProgress, ruta: viewRoute, ajustes: viewSettings }[tab](m, now);
+  app.innerHTML = { hoy: viewToday, progreso: viewProgress, ruta: viewRoute, dragon: viewDragon, ajustes: viewSettings }[tab](m, now);
   tabs.hidden = false;
   tabs.innerHTML = TABS.map(([id, n, i]) => `<button data-act="tab" data-id="${id}" ${tab === id ? 'aria-current="page"' : ''}>${icon(i)}${n}</button>`).join('');
   if (tab === 'hoy') placeClimber(app, m.progress, m.camps);
@@ -97,42 +108,86 @@ function render() {
 
 function sky() { const h = new Date().getHours(); return h < 6 || h >= 21 ? 'night' : h < 10 ? 'dawn' : ''; }
 
+const dragonName = () => esc(S.dragon || 'Tu dragón');
+const art = (m, mood) => dragon({ stage: m.stage.index, color: S.equip.color, hat: S.equip.hat, mood, cracked: m.activeDays });
+const mood = (st) => (st.xp === 0 ? 'sleep' : st.active ? 'happy' : 'ok');
+
+// Lo que dice el dragón: siempre describe o anima, nunca reprocha.
+function speech(m, st, bs) {
+  if (m.stage.index === 0) return m.activeDays ? `El huevo se mueve. ${m.stage.left === 1 ? 'Falta 1 día activo' : `Faltan ${m.stage.left} días activos`} para que nazca.` : 'El huevo está templado. Tres días activos lo harán eclosionar.';
+  if (st.perfect) return 'Hoy no ha quedado nada por hacer. ¡Qué día!';
+  if (st.active) return bs && !bs.dead && bs.hp <= 60 ? `Al ${bs.name} le queda muy poco.` : 'Buen trabajo. Hoy he crecido un poco.';
+  if (st.xp) return 'Me he despertado. ¿Seguimos?';
+  if (m.streak.cur === 0 && m.activeDays) return 'Te guardaba el sitio. Empezamos con algo pequeño.';
+  return 'Zzz… Despiértame contándome tu día.';
+}
+
 function viewToday(m, now) {
   const n = L.diffDays(S.start, now) + 1, total = L.diffDays(S.start, S.goalDate);
   const st = L.dayStats(S, day), log = S.days[day]?.h || {}, isToday = day === now;
   const habits = L.activeHabits(S), w = S.weights[day];
-  const ch = L.challengeProgress(S, L.weekIndex(S, now));
-  const daysLeft = 6 - (L.diffDays(S.start, now) % 7);
+  const bs = L.beastState(S, L.weekIndex(S, now)), daysLeft = 6 - (L.diffDays(S.start, now) % 7);
   const backup = L.diffDays(S.lastBackup || S.start, now) >= 14;
+  const chests = L.pendingChests(S, now), pending = habits.filter((h) => !((log[h.id]?.[0] || 0) >= (log[h.id]?.[1] || h.target))).length + (w == null ? 1 : 0);
+  const meals = S.meals[day] || [], tot = L.mealTotals(S, day), nut = L.nutrition(S, now);
   return `<header class="hero ${sky()}">${scene()}
     <div class="hero-top"><p class="hero-day">${n <= total ? `Día ${n} de ${total}` : `Día ${n}`}</p>
-      <h1 class="hero-w num">${fmt.num(m.current, 1)}<small>kg</small></h1>
-      <p>${m.next ? `${kg(Math.max(0, m.current - S.goalWeight))} hasta la cumbre` : 'Cumbre conquistada'}</p></div></header>
+      <p class="hero-w num">${fmt.num(m.current, 1)}<small>kg</small></p>
+      <p>${m.next ? `${kg(Math.max(0, m.current - S.goalWeight))} hasta el faro` : 'El faro vuelve a brillar'}</p></div></header>
   <div class="status">
     <div><b class="num">${icon('flame')}${m.streak.cur}</b><span>racha</span></div>
-    <div><b class="num">${icon('tent')}${m.streak.shields}</b><span>refugios</span></div>
-    <div><div class="row"><span>Nivel ${m.level.level}, ${m.level.rank}</span></div>
+    <div><b class="num">${icon('coin')}${fmt.num(m.coins)}</b><span>monedas</span></div>
+    <div><span>Nivel ${m.level.level}, ${m.level.rank}</span>
       <div class="bar" role="img" aria-label="${m.level.into} de ${m.level.size} XP" style="margin:5px 0 3px"><i style="width:${(m.level.into / m.level.size) * 100}%"></i></div>
       <span class="num">${fmt.num(m.level.into)} / ${fmt.num(m.level.size)} XP</span></div>
   </div>
   <main>
     <section>
-      <div class="row"><div><h2>${isToday ? 'Misiones de hoy' : 'Misiones'}</h2><p class="muted small">${isToday ? `${st.xp} XP ganados hoy` : `${esc(fmt.week(day))}, ${st.xp} XP`}</p></div>
+      <div class="row"><h1 class="day">${isToday ? 'Hoy' : esc(fmt.week(day))}</h1>
         <div class="daynav"><button data-act="day" data-n="-1" data-k="prev" aria-label="Día anterior" ${day <= S.start ? 'disabled' : ''}>${icon('left')}</button>
         <button data-act="day" data-n="1" data-k="next" aria-label="Día siguiente" ${isToday ? 'disabled' : ''}>${icon('right')}</button></div></div>
-      ${w == null ? `<button class="btn wide" data-act="weigh" data-date="${day}">${icon('scale')}Registrar peso</button>` : ''}
+      <div class="nest"><button class="pet" data-act="tab" data-id="dragon" aria-label="Ver tu dragón">${art(m, mood(st))}</button>
+        <div><h2>${dragonName()}</h2><p>${esc(speech(m, st, bs))}</p></div></div>
+      ${chests.length ? `<button class="btn wide gold" data-act="chest">${icon('chest')}${chests.length > 1 ? `Abrir ${chests.length} cofres` : 'Abrir el cofre del día'}</button>` : ''}
+      ${pending ? `<button class="btn wide" data-act="ritual">${icon('flame')}Contar mi día</button>` : ''}
+    </section>
+    <section><div class="row"><h2>Comidas</h2><span class="muted num">${tot.n ? `${fmt.num(tot.kcal)}${nut ? ` de unas ${fmt.num(nut.kcal)}` : ''} kcal` : ''}</span></div>
+      <div class="two"><label class="btn quiet filebtn">${icon('camera')}Foto<input type="file" accept="image/*" data-ch="photo" data-k="photo"></label><button class="btn quiet" data-act="meal">${icon('pen')}Sin foto</button></div>
+      ${meals.length ? `<div class="list">${meals.map((x) => `<button class="item" data-act="mealinfo" data-id="${x.id}"><span class="grow"><b>${esc(x.name)}</b><span class="muted small num">${x.protein ? `${x.protein} g de proteína` : 'Proteína sin estimar'}${x.veg ? `, ${x.veg} de fruta o verdura` : ''}</span></span><b class="num">${fmt.num(x.kcal)} kcal</b></button>`).join('')}</div>` : '<p class="muted small">Cada comida apuntada rellena sola las misiones de proteína y de fruta y verdura.</p>'}
+    </section>
+    ${bs ? `<section><div class="card foe"><div class="foe-art">${beast(bs.look, bs.dead)}</div><div class="foe-txt"><h2>${esc(bs.name)}</h2>
+      <p class="small">${bs.dead ? `Derrotado. La próxima bestia llega ${daysLeft ? `en ${daysLeft + 1} días` : 'mañana'}.` : `${esc(bs.hint)}: daño doble.`}</p>
+      <div class="bar hp" role="img" aria-label="Vida: ${bs.hp} de ${bs.max}"><i style="width:${(bs.hp / bs.max) * 100}%"></i></div>
+      <div class="row small muted"><span class="num">${bs.hp} / ${bs.max} de vida</span><span>${bs.dead ? '' : daysLeft ? `${daysLeft + 1} días` : 'Último día'}</span></div></div></div>
+      <p class="muted small">Cada punto de experiencia de esta semana le quita uno de vida.</p></section>` : ''}
+    <section><div class="row"><h2>Misiones</h2><span class="muted num">${st.xp} XP</span></div>
       <div class="list">
-        ${w != null ? `<button class="item done" data-act="weigh" data-date="${day}">${icon('scale')}<span class="grow"><b>Peso: ${kg(w)}</b><span class="muted small">Toca para corregirlo</span></span><span class="tick">${icon('check')}</span></button>` : ''}
+        <button class="item ${w != null ? 'done' : ''}" data-act="weigh" data-date="${day}" data-k="weigh">${icon('scale')}<span class="grow"><b>${w != null ? `Peso: ${kg(w)}` : 'Pesarme'}</b></span><span class="tick">${icon('check')}</span></button>
         ${habits.map((h) => habitRow(h, log[h.id])).join('')}
       </div>
-      <p class="muted small">${st.perfect ? `Día perfecto: +${L.XP.perfect} XP.` : st.active ? 'Este día ya cuenta para tu racha.' : `Con ${L.ACTIVE_MIN} acciones, el día cuenta para tu racha.`}</p>
+      <p class="muted small">${st.perfect ? `Día perfecto: +${L.XP.perfect} XP.` : st.active ? 'Este día ya cuenta para tu racha.' : `Con ${L.ACTIVE_MIN} acciones, el día cuenta para tu racha y ganas un cofre.`}</p>
     </section>
-    ${ch ? `<section><div class="card" style="display:grid;gap:10px"><div class="row"><h2>${esc(ch.name)}</h2><span class="muted small">${ch.done ? 'Superado' : daysLeft ? `Quedan ${daysLeft} ${daysLeft === 1 ? 'día' : 'días'}` : 'Último día'}</span></div>
-      <p>${esc(ch.text)} esta semana y gana ${L.XP.challenge} XP.</p>
-      <div class="row"><div class="bar ok" style="flex:1"><i style="width:${Math.min(100, (ch.have / ch.need) * 100)}%"></i></div><b class="num">${Math.min(ch.have, ch.need)} / ${ch.need}</b></div></div></section>` : ''}
     <section><button class="btn quiet wide" data-act="sos">${icon('wave')}Tengo un antojo</button></section>
     ${backup ? `<section><div class="note"><b>Guarda una copia</b><p>Tus datos solo están en este móvil. Hace dos semanas o más que no los copias.</p><button class="link" data-act="export">Guardar copia</button></div></section>` : ''}
   </main>`;
+}
+
+function viewDragon(m) {
+  const have = L.relicsOwned(S), st = L.dayStats(S, L.today());
+  const item = (it) => {
+    const own = !it.cost || S.owned.includes(it.id), on = S.equip[it.kind] === it.id;
+    return `<button class="shopitem ${on ? 'on' : ''}" data-act="buy" data-id="${it.id}" data-k="b-${it.id}" aria-pressed="${on}" ${!own && m.coins < it.cost ? 'disabled' : ''}>
+      ${it.kind === 'color' ? `<span class="swatch" style="background:linear-gradient(135deg,${it.c[0]} 50%,${it.c[1]} 50%)"></span>` : `<span class="mini-d">${dragon({ stage: Math.max(2, m.stage.index), color: S.equip.color, hat: it.id })}</span>`}
+      <b>${it.name}</b><span class="muted small num">${on ? 'Puesto' : own ? 'Tuyo' : `${it.cost} monedas`}</span></button>`;
+  };
+  return `<header class="head lair"><div class="bigpet">${art(m, mood(st))}</div><h1>${dragonName()}</h1>
+    <p>${m.stage.name}. ${m.stage.next ? `${m.stage.left === 1 ? 'Falta 1 día activo' : `Faltan ${m.stage.left} días activos`} para ${m.stage.index ? `ser ${m.stage.next.name.toLowerCase()}` : 'que nazca'}` : 'Ha alcanzado toda su grandeza'}</p>
+    <button class="btn quiet" data-act="rename">Cambiar nombre</button></header><main>
+    <section><div class="row"><h2>Tienda</h2><b class="num coins">${icon('coin')}${fmt.num(m.coins)}</b></div>
+      <div class="shop">${SHOP.map(item).join('')}</div></section>
+    <section><div class="row"><h2>Reliquias</h2><span class="muted">${have.size} de ${RELICS.length}</span></div>
+      <p class="muted small">Aparecen en los cofres que ganas cada día activo.</p>
+      <div class="badges">${RELICS.map((x) => have.has(x.id) ? `<div class="badge got"><div class="hex">${icon(x.icon)}</div><h3>${x.name}</h3><p class="muted small">${x.text}</p></div>` : `<div class="badge"><div class="hex">${icon('lock')}</div><h3 class="muted">Sin descubrir</h3></div>`).join('')}</div></section></main>`;
 }
 
 function habitRow(h, e) {
@@ -184,9 +239,9 @@ function yearGrid(now) {
 
 function viewRoute(m) {
   const got = m.badges.filter((b) => b.got).length;
-  return `<header class="head"><h1>Ruta</h1><p>${m.next ? `Siguiente: ${m.next.n === L.CAMPS ? 'la cumbre' : `campo ${m.next.n}`}, a ${kg(Math.max(0, m.current - m.next.weight))}` : 'Has llegado a la cumbre'}</p></header><main>
-    <section><p>Ponle un premio a cada campo. Mejor si no es comida: unas zapatillas, un masaje, una escapada.</p><div class="list camps">
-      ${m.camps.map((c) => `<button class="camp ${c.date ? 'got' : c === m.next ? 'next' : ''}" data-act="reward" data-n="${c.n}"><span class="dot">${c.date ? icon('check') : c.n}</span><span class="grow"><b>${c.n === L.CAMPS ? 'Cumbre' : `Campo ${c.n}`}</b><br><span class="muted small">${c.date ? `Conquistado el ${fmt.short(c.date)}. ` : ''}${S.rewards[c.n] ? esc(S.rewards[c.n]) : 'Añadir premio'}</span></span><b class="num">${kg(c.weight)}</b></button>`).join('')}
+  return `<header class="head"><h1>Ruta</h1><p>${m.next ? `Siguiente parada: ${REGIONS[m.next.n - 1][0]}, a ${kg(Math.max(0, m.current - m.next.weight))}` : 'Has encendido el faro'}</p></header><main>
+    <section><p>Cada lugar guarda un capítulo. Tócalo para leerlo o ponerle un premio.</p><div class="list camps">
+      ${m.camps.map((c) => `<button class="camp ${c.date ? 'got' : c === m.next ? 'next' : ''}" data-act="reward" data-n="${c.n}"><span class="dot">${c.date ? icon('check') : c.n}</span><span class="grow"><b>${REGIONS[c.n - 1][0]}</b><br><span class="muted small">${c.date ? `Alcanzado el ${fmt.short(c.date)}. ` : ''}${S.rewards[c.n] ? esc(S.rewards[c.n]) : 'Añadir premio'}</span></span><b class="num">${kg(c.weight)}</b></button>`).join('')}
     </div></section>
     <section><div class="row"><h2>Insignias</h2><span class="muted">${got} de ${m.badges.length}</span></div><div class="badges">
       ${m.badges.map((b) => `<div class="badge ${b.got ? 'got' : ''}"><div class="hex">${icon(b.got ? 'star' : 'lock')}</div><h3>${b.name}</h3><p class="muted small">${b.text}</p>${b.got ? '<span class="small">Conseguida</span>' : `<div class="bar"><i style="width:${(b.have / b.need) * 100}%"></i></div><span class="muted small num">${fmt.num(b.have, b.have % 1 ? 1 : 0)} / ${fmt.num(b.need)}</span>`}</div>`).join('')}
@@ -200,6 +255,9 @@ function viewSettings() {
         ${h.type === 'check' ? '' : `<input class="mini num" inputmode="numeric" data-ch="target" data-id="${esc(h.id)}" value="${h.target}" aria-label="Objetivo de ${esc(h.name)}">`}
         <input type="checkbox" class="switch" role="switch" data-ch="toggle" data-id="${esc(h.id)}" data-k="t-${esc(h.id)}" aria-label="Activar ${esc(h.name)}" ${h.on ? 'checked' : ''}></div>`).join('')}
       </div><button class="btn quiet" data-act="newhabit">Crear misión propia</button></section>
+    <section><h2>Calcular calorías con foto</h2><p class="muted small">${getAI() ? 'Activado. Tus fotos se envían a Claude (Anthropic) para analizarlas y la app no las guarda.' : 'Necesita una clave propia de la API de Claude. Sin ella puedes apuntar comidas a mano.'}</p>
+      <button class="btn quiet" data-act="ai">${getAI() ? 'Cambiar o quitar la clave' : 'Activar'}</button></section>
+    <section><h2>Recordatorio diario</h2><p class="muted small">Añade un aviso a tu calendario a la hora en que te venga mejor contar el día.</p><div class="two"><input type="time" id="remind" value="21:15" aria-label="Hora del recordatorio"><button class="btn quiet" data-act="remind">Añadir aviso</button></div></section>
     <section><h2>Planes para momentos difíciles</h2><p class="muted small">Decide ahora qué harás después. Los verás al pulsar «Tengo un antojo».</p>
       ${S.plans.length ? `<div class="list">${S.plans.map((p, i) => `<div class="item"><span class="grow"><b>Si ${esc(p.if)}</b><span class="muted">entonces ${esc(p.then)}</span></span><button class="close" data-act="delplan" data-n="${i}" aria-label="Borrar plan">${icon('x')}</button></div>`).join('')}</div>` : ''}
       <button class="btn quiet" data-act="newplan">Añadir un plan</button></section>
@@ -219,12 +277,12 @@ function renderOnboarding() {
   tabs.hidden = true;
   if (!draft) { draft = { start: L.today(), goalWeight: 90, goalDate: L.addYear(L.today()), sex: '', activity: 1.375 }; step = isIOS && !standalone() ? 0 : 1; }
   const v = (k) => esc(typeof draft[k] === 'number' ? String(draft[k]).replace('.', ',') : draft[k] ?? '');
-  const hero = `<header class="hero" style="height:calc(300px + env(safe-area-inset-top))">${scene()}<div class="hero-top"><h1 class="hero-w" style="font-size:44px">Cumbre</h1><p>Un año. Una montaña.<br>Tu objetivo.</p></div></header>`;
+  const hero = `<header class="hero" style="height:calc(300px + env(safe-area-inset-top))">${scene()}<div class="hero-top"><h1 class="hero-w" style="font-size:44px">Cumbre</h1><p>Un año, una montaña<br>y un huevo de dragón.</p></div></header>`;
   if (step === 0) app.innerHTML = `${hero}<main style="padding-top:24px"><section><h2>Primero, instálala</h2><p>Lo que apuntes en Safari no pasa a la app instalada, así que conviene hacerlo antes de empezar.</p>
     <ol style="padding-left:22px;margin:0;display:grid;gap:8px"><li>Abre esta página en Safari y toca <b>Compartir</b>.</li><li>Elige <b>Añadir a pantalla de inicio</b>.</li><li>Abre Cumbre desde su icono.</li></ol></section>
     <button class="btn quiet" data-act="skip">Seguir en el navegador</button></main>`;
   else app.innerHTML = `${hero}<main style="padding-top:24px"><form class="form" id="start" novalidate>
-    <h2>Prepara tu expedición</h2>
+    <h2>Prepara tu aventura</h2><p>El faro de la cima se apagó. Subirás a encenderlo, y no irás a solas.</p>
     <div class="two"><label class="f">Peso actual (kg)<input name="startWeight" inputmode="decimal" autocomplete="off" value="${v('startWeight')}"></label><label class="f">Objetivo (kg)<input name="goalWeight" inputmode="decimal" autocomplete="off" value="${v('goalWeight')}"></label></div>
     <div class="two"><label class="f">Altura (cm)<input name="height" inputmode="numeric" autocomplete="off" value="${v('height')}"></label><label class="f">Edad<input name="age" inputmode="numeric" autocomplete="off" value="${v('age')}"></label></div>
     <label class="f">Fecha de cumbre<input type="date" name="goalDate" value="${v('goalDate')}"></label>
@@ -256,15 +314,15 @@ function open(title, body) {
   if (!sheet.open) sheet.showModal();
 }
 const close = () => sheet.close();
-sheet.addEventListener('close', () => clearInterval(timer));
+sheet.addEventListener('close', () => { clearInterval(timer); busy++; if (ritual) { ritual = null; commit(); } });
 sheet.addEventListener('click', (e) => { if (e.target === sheet) close(); });
 
 function weighSheet(date, pick) {
   sheetDate = date;
-  const pts = L.trend(S), w = S.weights[date], near = pts.filter((p) => p.date <= date).at(-1) || pts[0];
+  const w = S.weights[date];
   open(date === L.today() ? 'Peso de hoy' : 'Peso', `<form class="form" id="weigh" novalidate>
     ${pick ? `<label class="f">Día<input type="date" name="date" value="${date}" min="${S.start}" max="${L.today()}"></label>` : `<p class="muted">${esc(fmt.week(date))}</p>`}
-    <div class="bigin"><button type="button" data-act="nudge" data-n="-0.1" aria-label="Bajar 0,1">−</button><input name="w" inputmode="decimal" autocomplete="off" aria-label="Peso en kg" value="${fmt.num(w ?? near.weight, 1)}"><button type="button" data-act="nudge" data-n="0.1" aria-label="Subir 0,1">+</button></div>
+    ${weightInput(date)}
     <label class="f">Cintura en cm (opcional)<input name="waist" inputmode="decimal" autocomplete="off" value="${S.waist[date] != null ? fmt.num(S.waist[date], 1) : ''}"></label>
     <p class="err" role="alert"></p><button class="btn wide">Guardar</button>
     ${w != null && date !== S.start ? '<button type="button" class="btn danger" data-act="delweight">Borrar este registro</button>' : ''}
@@ -272,8 +330,7 @@ function weighSheet(date, pick) {
 }
 function numberSheet(id) {
   const h = S.habits.find((x) => x.id === id), v = S.days[day]?.h[id]?.[0];
-  open(esc(h.name), `<form class="form" id="number" data-id="${esc(id)}" novalidate><input class="num" style="min-height:72px;font-size:34px;text-align:center" name="v" inputmode="numeric" autocomplete="off" aria-label="${esc(h.name)}" value="${v || ''}" placeholder="0">
-    <div class="chips">${[1000, 2500, 5000].map((n) => `<button type="button" data-act="add" data-n="${n}">+${fmt.num(n)}</button>`).join('')}</div>
+  open(esc(h.name), `<form class="form" id="number" data-id="${esc(id)}" novalidate>${stepsInput(h, v)}
     <p class="err" role="alert"></p><button class="btn wide">Guardar</button><p class="muted small">Puedes ver el total del día en la app Salud del iPhone.</p></form>`);
 }
 function sosSheet() {
@@ -289,9 +346,120 @@ function sosSheet() {
   }, 500);
 }
 function party(c) {
-  const top = c.n === L.CAMPS, r = S.rewards[c.n];
-  open(top ? 'Cumbre conquistada' : `Campo ${c.n} conquistado`, `<div class="form party"><div class="hexbig">${top ? icon('star') : c.n}</div><p>Tu tendencia ha llegado a <b>${kg(c.weight)}</b>. Son ${kg(S.startWeight - c.weight)} menos que al empezar.</p>
-    ${r ? `<p>Te toca tu premio: <b>${esc(r)}</b></p>` : ''}<p class="muted">+${L.XP.camp} XP</p><button class="btn wide" data-act="close">Seguir subiendo</button></div>`);
+  const top = c.n === L.CAMPS, r = S.rewards[c.n], [name, text] = REGIONS[c.n - 1];
+  open(name, `<div class="form party"><div class="hexbig">${top ? icon('flame') : c.n}</div><p class="lore">${text}</p><p>Tu tendencia ha llegado a <b>${kg(c.weight)}</b>. Son ${kg(S.startWeight - c.weight)} menos que al empezar.</p>
+    ${r ? `<p>Te toca tu premio: <b>${esc(r)}</b></p>` : ''}<p class="muted">+${L.XP.camp} XP y ${L.COINS.camp} monedas</p><button class="btn wide" data-act="close">Seguir subiendo</button></div>`);
+}
+function grownSheet(stage) {
+  const m = L.summary(S, L.today()), born = stage.index === 1;
+  open(born ? '¡Ha nacido!' : `${dragonName()} ha crecido`, `<form class="form party" id="name"><div class="bigpet">${art(m, 'happy')}</div><p>${born ? 'La cáscara se abre y unos ojos enormes te miran. ¿Cómo se llama?' : `Ahora es ${stage.name.toLowerCase()}. Lo has criado con ${m.activeDays} días activos.`}</p>
+    ${born ? '<input name="n" maxlength="20" autocomplete="off" aria-label="Nombre del dragón" placeholder="Brasa">' : ''}<button class="btn wide">${born ? 'Ponerle nombre' : 'Seguir'}</button></form>`);
+}
+function slainSheet(b) {
+  open(`${b.name}, derrotado`, `<div class="form party"><div class="foe-art big">${beast(b.look, true)}</div><p>Ha caído a base de días normales bien hechos.</p><p class="muted">+${L.XP.beast} XP y ${L.COINS.beast} monedas</p><button class="btn wide" data-act="close">Recoger el botín</button></div>`);
+}
+function chestSheet() {
+  const d = L.pendingChests(S, L.today())[0]; if (!d) return close();
+  open('Un cofre', `<div class="form party"><button class="chestbtn" data-act="openchest" data-date="${d}" aria-label="Abrir el cofre">${chest(false)}</button><p>${d === L.today() ? 'Te lo has ganado hoy.' : `Ganado el ${esc(fmt.week(d))}.`} Tócalo para abrirlo.</p></div>`);
+}
+
+// ---------- contar el día: una pregunta por pantalla ----------
+let ritual = null;
+function startRitual() {
+  const log = S.days[day]?.h || {};
+  ritual = { i: 0, steps: [...(S.weights[day] == null ? [{ id: 'weigh', type: 'weigh' }] : []), ...L.activeHabits(S).filter((h) => !((log[h.id]?.[0] || 0) >= h.target))] };
+  ritualStep();
+}
+const ASK = { steps: '¿Cuántos pasos llevas?', protein: '¿En cuántas comidas has tomado proteína?', veg: '¿Cuántas raciones de fruta y verdura?', move: '¿Has entrenado o te has movido 30 minutos?', sleep: '¿Has dormido 7 horas?', kitchen: '¿Has evitado picar tras la cena?', water: '¿Cuántos vasos de agua?', nodrink: '¿Día sin alcohol ni refrescos?' };
+function ritualStep() {
+  const h = ritual.steps[ritual.i];
+  if (!h) { // fin: primero lo grande (criatura, lugar o bestia) y, si no hay nada, el cofre
+    ritual = null; close(); commit('Día contado');
+    if (!sheet.open && L.pendingChests(S, L.today()).length) chestSheet();
+    return;
+  }
+  const v = S.days[day]?.h[h.id]?.[0] || 0, past = day !== L.today();
+  const dots = `<div class="bar" role="img" aria-label="Pregunta ${ritual.i + 1} de ${ritual.steps.length}"><i style="width:${((ritual.i + 1) / ritual.steps.length) * 100}%"></i></div>`;
+  const skip = '<button type="button" class="link" data-act="rnext">Saltar</button>';
+  if (h.type === 'weigh') return open(past ? '¿Cuánto pesabas?' : '¿Cuánto pesas hoy?', `${dots}<form class="form" id="rweigh" novalidate>${weightInput(day)}<p class="err" role="alert"></p><button class="btn wide">Siguiente</button>${skip}</form>`);
+  const title = esc(h.custom ? h.name : ASK[h.id]);
+  if (h.type === 'number') return open(title, `${dots}<form class="form" id="rnumber" novalidate>${stepsInput(h, v)}<p class="err" role="alert"></p><button class="btn wide">Siguiente</button>${skip}</form>`);
+  if (h.type === 'count') { const max = Math.min(12, Math.max(h.target + 1, 4)); return open(title, `${dots}<div class="pick">${Array.from({ length: max + 1 }, (_, i) => `<button data-act="rset" data-n="${i}" class="num ${i === v && v ? 'on' : ''} ${i >= h.target ? 'goal' : ''}">${i}</button>`).join('')}</div><p class="muted small">Tu objetivo es ${h.target}.</p>${skip}`); }
+  open(title, `${dots}<div class="two"><button class="btn quiet tall" data-act="rset" data-n="0">Hoy no</button><button class="btn tall" data-act="rset" data-n="1">Sí</button></div>`);
+}
+
+// ---------- comidas ----------
+let est = null, busy = 0;
+const SIZES = [['Ligera', 350, 'Yogur con fruta, un sándwich'], ['Normal', 600, 'Un plato y algo más'], ['Abundante', 900, 'Dos platos, o comida fuera']];
+function mealSheet() {
+  const fr = L.frequentMeals(S, L.today());
+  open('Apuntar comida', `${fr.length ? `<section><h3>Repetir</h3><div class="chips">${fr.map((m) => `<button data-act="again" data-id="${m.id}">${esc(m.name)}</button>`).join('')}</div></section>` : ''}
+    ${getAI() ? `<form class="form" id="describe"><label class="f">Descríbela y la calculo<input name="t" maxlength="300" required autocomplete="off" placeholder="Dos huevos fritos, tostada y un kiwi"></label><button class="btn wide">Calcular</button></form>` : ''}
+    <form class="form" id="manual" novalidate><h3>${getAI() ? 'O a ojo' : 'A ojo'}</h3><label class="f">Qué era<input name="n" maxlength="60" autocomplete="off" placeholder="Comida"></label>
+      <fieldset class="sizes"><legend class="sr">Tamaño</legend>${SIZES.map(([t, k, ex], i) => `<label><input type="radio" name="size" value="${k}" ${i === 1 ? 'checked' : ''}><span><b>${t}</b><span class="small muted">${ex}. Unas ${k} kcal</span></span></label>`).join('')}</fieldset>
+      <label class="row checkrow"><span>Llevaba carne, pescado, huevo, legumbre o lácteo</span><input type="checkbox" class="switch" role="switch" name="p"></label>
+      <label class="f">Raciones de fruta y verdura<select name="v">${[0, 1, 2, 3].map((i) => `<option>${i}</option>`).join('')}</select></label>
+      <button class="btn ${getAI() ? 'quiet' : ''} wide">Apuntar</button></form>`);
+}
+async function analyse(input) {
+  if (!getAI()) return aiSheet(true);
+  const me = ++busy, d = day, url = input.file ? URL.createObjectURL(input.file) : null;
+  const m = L.summary(S, L.today());
+  open('Mirando el plato', `<div class="form party">${url ? `<img class="shot" src="${url}" alt="Tu comida">` : ''}<div class="pet">${art(m, 'ok')}</div><p role="status">${dragonName()} está olfateando los ingredientes…</p></div>`);
+  try {
+    const e = await estimate(input);
+    if (me !== busy) return;
+    est = { ...e, k: 1, date: d, input }; estSheet(url);
+  } catch (e) {
+    if (me !== busy) return;
+    open('No ha salido', `<p>${esc(e instanceof AIError ? e.message : 'Algo ha fallado al analizarla.')}</p><button class="btn wide" data-act="meal">Apuntar sin foto</button>`);
+  }
+}
+function estSheet(url) {
+  const x = (n) => fmt.num(Math.round(n * est.k));
+  open(esc(est.name), `${url ? `<img class="shot" src="${url}" alt="Tu comida">` : ''}
+    <div class="stats"><div><b class="num">${x(est.kcal)} kcal</b><span>entre ${x(est.min)} y ${x(est.max)}</span></div><div><b class="num">${x(est.protein)} g</b><span>de proteína</span></div></div>
+    <div class="seg" role="group" aria-label="Cuánto has comido">${[[0.5, 'La mitad'], [1, 'Todo'], [1.5, 'Vez y media'], [2, 'Doble']].map(([k, t]) => `<button data-act="portion" data-n="${k}" aria-pressed="${est.k === k}">${t}</button>`).join('')}</div>
+    <button class="btn wide" data-act="saveest">Apuntar</button>
+    ${est.items.length ? `<div class="list">${est.items.map((i) => `<div class="item slim"><span class="grow">${esc(i.name)} <span class="muted small num">${x(i.g)} g</span></span><span class="num">${x(i.kcal)}</span></div>`).join('')}</div>` : ''}
+    <form class="form" id="refine"><label class="f">¿Falta algo?<input name="t" maxlength="300" required autocomplete="off" placeholder="Llevaba una cucharada de aceite"></label><button class="btn quiet">Recalcular</button></form>
+    <p class="muted small">Es una estimación y puede fallar bastante, sobre todo con salsas y platos grandes. Sirve para ver la tendencia, no para clavar la cifra.</p>`);
+}
+function aiSheet(fromPhoto) {
+  const c = getAI();
+  open('Fotos con IA', `${fromPhoto ? '<p>Para calcular calorías con una foto hace falta activar la IA una vez.</p>' : ''}
+    <ol class="steps"><li>Entra en <a href="https://platform.claude.com/" target="_blank" rel="noopener">platform.claude.com</a> y crea una cuenta. Es distinta de la suscripción de Claude y se paga por uso.</li><li>Añade un poco de saldo y pon un límite de gasto mensual.</li><li>Crea una clave de API y pégala aquí.</li></ol>
+    <form class="form" id="ai" novalidate><label class="f">Clave de API<input name="k" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${c ? 'Guardada' : 'sk-ant-…'}"></label>
+    <label class="f">Modelo<select name="m">${MODELS.map((x) => `<option value="${x.id}" ${c?.model === x.id ? 'selected' : ''}>${x.name}</option>`).join('')}</select></label>
+    <p class="err" role="alert"></p><button class="btn wide">Guardar</button>${c ? '<button type="button" class="btn danger" data-act="delai">Quitar la clave</button>' : '<button type="button" class="link" data-act="meal">Ahora no, apuntar a mano</button>'}
+    <p class="muted small">La clave se queda en este móvil y no entra en las copias. Las fotos y descripciones se envían a Anthropic; tu peso y el resto de tus datos, no.</p></form>`);
+}
+function saveMeal(m, date = day) {
+  L.addMeal(S, date, m); close(); commit(`${m.name}: ${fmt.num(m.kcal)} kcal`);
+}
+const weightInput = (date) => {
+  const pts = L.trend(S), near = pts.filter((p) => p.date <= date).at(-1) || pts[0];
+  return `<div class="bigin"><button type="button" data-act="nudge" data-n="-0.1" aria-label="Bajar 0,1">−</button><input name="w" inputmode="decimal" autocomplete="off" aria-label="Peso en kg" value="${fmt.num(S.weights[date] ?? near.weight, 1)}"><button type="button" data-act="nudge" data-n="0.1" aria-label="Subir 0,1">+</button></div>`;
+};
+const stepsInput = (h, v) => `<input class="num" style="min-height:72px;font-size:34px;text-align:center" name="v" inputmode="numeric" autocomplete="off" aria-label="${esc(h.name)}" value="${v || ''}" placeholder="0">
+    <div class="chips">${[1000, 2500, 5000].map((n) => `<button type="button" data-act="add" data-n="${n}">+${fmt.num(n)}</button>`).join('')}</div>`;
+// Un peso muy alejado de la tendencia suele ser un error al teclear.
+function weightOK(w, d) {
+  const near = L.trend(S).filter((p) => p.date <= d).at(-1);
+  return !near || Math.abs(w - near.trend) <= 8 + L.diffDays(near.date, d) * 0.3 || confirm(`${kg(w)} es muy distinto de tu tendencia. ¿Es correcto?`);
+}
+
+async function shareFile(file) {
+  if (isIOS && navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+}
+async function remind() {
+  const t = $('#remind').value; if (!/^\d\d:\d\d$/.test(t)) return toast('Elige una hora.');
+  const at = `${L.today().replaceAll('-', '')}T${t.replace(':', '')}00`;
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cumbre//ES', 'BEGIN:VEVENT', `UID:cumbre-${Date.now()}@cumbre`, `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g, '')}`,
+    `DTSTART:${at}`, 'DURATION:PT5M', 'RRULE:FREQ=DAILY', 'SUMMARY:Cuéntale tu día al dragón', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Cuéntale tu día al dragón', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+  try { await shareFile(new File([ics], 'cumbre-recordatorio.ics', { type: 'text/calendar' })); } catch (e) { if (e.name !== 'AbortError') toast('No se ha podido crear el aviso.'); }
 }
 
 async function exportData() {
@@ -299,11 +467,7 @@ async function exportData() {
   S.lastBackup = L.today();
   const file = new File([JSON.stringify(S)], name, { type: 'application/json' });
   try {
-    if (isIOS && navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
-    else {
-      const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
-    }
+    await shareFile(file);
     commit('Copia guardada');
   } catch (e) { S.lastBackup = prev; if (e.name !== 'AbortError') toast('No se ha podido crear la copia.'); }
 }
@@ -311,7 +475,7 @@ function importData() {
   const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
   i.onchange = async () => {
     try {
-      const s = JSON.parse(await i.files[0].text());
+      const s = L.upgrade(JSON.parse(await i.files[0].text()));
       if (!L.isValidState(s)) throw 0;
       if (S && !confirm('La copia sustituirá los datos actuales. ¿Continuar?')) return;
       S = s; day = L.today(); tab = 'hoy'; commit('Copia restaurada');
@@ -328,23 +492,43 @@ const act = {
   check: (b) => { const v = S.days[day]?.h[b.dataset.id]?.[0]; L.setHabit(S, day, b.dataset.id, v ? 0 : 1); commit(); },
   count: (b) => { const v = S.days[day]?.h[b.dataset.id]?.[0] || 0; L.setHabit(S, day, b.dataset.id, Math.max(0, v + +b.dataset.n)); commit(); },
   number: (b) => numberSheet(b.dataset.id),
-  add: (b) => { const i = $('#number').v; i.value = (parseInt(i.value.replace(/\D/g, ''), 10) || 0) + +b.dataset.n; },
+  add: (b) => { const i = b.closest('form').v; i.value = (parseInt(i.value.replace(/\D/g, ''), 10) || 0) + +b.dataset.n; },
   weigh: (b) => weighSheet(b.dataset.date, !!b.dataset.pick),
-  nudge: (b) => { const i = $('#weigh').w, v = L.parseNum(i.value); if (v) i.value = fmt.num(v + +b.dataset.n, 1); },
+  nudge: (b) => { const i = b.closest('form').w, v = L.parseNum(i.value); if (v) i.value = fmt.num(v + +b.dataset.n, 1); },
   delweight: () => { delete S.weights[sheetDate]; delete S.waist[sheetDate]; close(); commit('Registro borrado'); },
+  ritual: startRitual,
+  rnext: () => { ritual.i++; ritualStep(); },
+  rset: (b) => { L.setHabit(S, day, ritual.steps[ritual.i].id, +b.dataset.n); save(); ritual.i++; ritualStep(); },
+  chest: chestSheet,
+  openchest: (b) => {
+    const loot = L.openChest(S, b.dataset.date); if (!loot) return close();
+    save(); render();
+    const x = RELICS.find((k) => k.id === loot.relic), more = L.pendingChests(S, L.today()).length;
+    open(x ? 'Una reliquia' : 'Monedas', `<div class="form party"><div class="chestbtn">${chest(true)}</div>${x ? `<div class="badge got"><div class="hex">${icon(x.icon)}</div><h3>${x.name}</h3><p class="lore">${x.text}</p></div>` : ''}<p><b>+${loot.coins} monedas</b></p><button class="btn wide" data-act="${more ? 'chest' : 'close'}">${more ? 'Abrir el siguiente' : 'Guardar'}</button></div>`);
+  },
+  buy: (b) => { const it = SHOP.find((x) => x.id === b.dataset.id), fresh = it.cost && !S.owned.includes(it.id); if (L.buy(S, it.id, L.summary(S, L.today()).coins)) commit(fresh ? `${it.name}: comprado` : ''); },
+  rename: () => open('Nombre del dragón', `<form class="form" id="name"><label class="f">Nombre<input name="n" maxlength="20" autocomplete="off" value="${esc(S.dragon)}"></label><button class="btn wide">Guardar</button></form>`),
+  meal: mealSheet, ai: () => aiSheet(false), remind,
+  delai: () => { setAI(null); close(); render(); toast('Clave borrada'); },
+  again: (b) => { const m = L.frequentMeals(S, L.today()).find((x) => x.id === b.dataset.id); if (m) saveMeal({ name: m.name, kcal: m.kcal, protein: m.protein, veg: m.veg }); },
+  portion: (b) => { est.k = +b.dataset.n; estSheet($('.shot', sheet)?.src); },
+  saveest: () => { const k = est.k; saveMeal({ name: est.name, kcal: Math.round(est.kcal * k), protein: est.protein * k, veg: Math.round(est.veg * k) }, est.date); },
+  mealinfo: (b) => { const m = S.meals[day].find((x) => x.id === b.dataset.id); open(esc(m.name), `<div class="stats"><div><b class="num">${fmt.num(m.kcal)} kcal</b><span>estimadas</span></div><div><b class="num">${m.protein} g</b><span>de proteína</span></div></div><button class="btn quiet" data-act="dupmeal" data-id="${m.id}">Apuntar otra igual</button><button class="btn danger" data-act="delmeal" data-id="${m.id}">Borrar</button>`); },
+  dupmeal: (b) => { const m = S.meals[day].find((x) => x.id === b.dataset.id); saveMeal({ name: m.name, kcal: m.kcal, protein: m.protein, veg: m.veg }); },
+  delmeal: (b) => { L.removeMeal(S, day, b.dataset.id); close(); commit('Comida borrada'); },
   sos: sosSheet,
   craved: () => { const d = L.today(); L.addCraving(S, d); const x = S.days[d].c <= L.MAX_CRAVINGS_XP; close(); commit(x ? `Antojo superado: +${L.XP.craving} XP` : 'Antojo superado'); },
   range: (b) => { range = b.dataset.id; render(); },
   close, export: exportData, import: importData,
   skip: () => { step = 1; render(); scrollTo(0, 0); },
   safedate: (b) => { const f = b.closest('form'); f.goalDate.value = b.dataset.date; verdict(f, f.id === 'goal' ? goalBase() : undefined); },
-  reward: (b) => { const n = b.dataset.n; open(+n === L.CAMPS ? 'Premio de la cumbre' : `Premio del campo ${n}`, `<form class="form" id="reward" data-n="${n}"><label class="f">¿Qué te vas a regalar?<input name="r" maxlength="80" autocomplete="off" value="${esc(S.rewards[n] || '')}"></label><button class="btn wide">Guardar</button></form>`); },
+  reward: (b) => { const n = b.dataset.n; const got = L.camps(S)[n - 1].date; open(REGIONS[n - 1][0], `<p class="${got ? 'lore' : 'muted'}">${got ? REGIONS[n - 1][1] : 'Este capítulo se abre cuando llegues.'}</p><form class="form" id="reward" data-n="${n}"><label class="f">Tu premio al llegar<input name="r" placeholder="Unas zapatillas, un masaje, una escapada" maxlength="80" autocomplete="off" value="${esc(S.rewards[n] || '')}"></label><button class="btn wide">Guardar</button></form>`); },
   newhabit: () => open('Misión propia', '<form class="form" id="habit"><label class="f">Nombre<input name="n" maxlength="40" required autocomplete="off" placeholder="Subir por las escaleras"></label><button class="btn wide">Crear misión</button></form>'),
   delhabit: (b) => { if (!confirm('¿Eliminar esta misión? Los puntos ya ganados se mantienen.')) return; S.habits = S.habits.filter((h) => h.id !== b.dataset.id); syncToday(); commit('Misión eliminada'); },
   newplan: () => open('Plan nuevo', '<form class="form" id="plan"><label class="f">Si…<input name="i" maxlength="80" required autocomplete="off" placeholder="llego a casa con mucha hambre"></label><label class="f">entonces…<input name="t" maxlength="80" required autocomplete="off" placeholder="me tomo un yogur antes de cocinar"></label><button class="btn wide">Guardar plan</button></form>'),
   delplan: (b) => { S.plans.splice(+b.dataset.n, 1); commit('Plan borrado'); },
   goal: () => { open('Cambiar objetivo', `<form class="form" id="goal" novalidate><label class="f">Peso objetivo (kg)<input name="goalWeight" inputmode="decimal" autocomplete="off" value="${String(S.goalWeight).replace('.', ',')}"></label><label class="f">Fecha de cumbre<input type="date" name="goalDate" value="${S.goalDate}"></label><div id="verdict" role="status"></div><button class="btn wide">Guardar objetivo</button></form>`); },
-  reset: () => { if (confirm('Se borrarán todos tus datos de este dispositivo. ¿Seguro?')) { localStorage.removeItem(KEY); S = null; draft = null; tab = 'hoy'; render(); scrollTo(0, 0); } },
+  reset: () => { if (confirm('Se borrarán todos tus datos de este dispositivo. ¿Seguro?')) { localStorage.removeItem(KEY); setAI(null); S = null; draft = null; tab = 'hoy'; render(); scrollTo(0, 0); } },
 };
 // El ritmo se juzga con el peso y la fecha de hoy, no con los del inicio.
 const goalBase = () => ({ start: L.today(), startWeight: L.trend(S).at(-1).trend, height: S.profile.height, age: S.profile.age });
@@ -356,6 +540,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const { ch, id } = e.target.dataset;
   if (!ch) return;
+  if (ch === 'photo') { const file = e.target.files[0]; e.target.value = ''; if (file) analyse({ file }); return; }
   const h = S.habits.find((x) => x.id === id);
   if (ch === 'toggle') {
     if (!e.target.checked && L.activeHabits(S).length <= L.ACTIVE_MIN) { e.target.checked = true; return toast(`Deja al menos ${L.ACTIVE_MIN} misiones activas.`); }
@@ -370,7 +555,7 @@ const submit = {
   start: (f) => {
     const { g, r } = verdict(f); if (!r.ok) return;
     S = L.newState({ ...g, profile: { sex: f.sex.value, age: g.age, height: g.height, activity: +f.activity.value } });
-    day = L.today(); navigator.storage?.persist?.().catch(() => {}); commit('Expedición en marcha'); scrollTo(0, 0);
+    day = L.today(); navigator.storage?.persist?.().catch(() => {}); commit('Tu aventura empieza'); scrollTo(0, 0);
   },
   goal: (f) => {
     const { g, r } = verdict(f, goalBase()); if (!r.ok) return;
@@ -381,12 +566,31 @@ const submit = {
     if (!d || d < S.start || d > L.today()) return void (err.textContent = `Elige un día entre el ${fmt.short(S.start)} y hoy.`);
     if (!(w >= 40 && w <= 350)) return void (err.textContent = 'Escribe un peso entre 40 y 350 kg.');
     if (c != null && !(c >= 40 && c <= 250)) return void (err.textContent = 'Escribe una cintura entre 40 y 250 cm.');
-    const near = L.trend(S).filter((p) => p.date <= d).at(-1);
-    if (near && Math.abs(w - near.trend) > 8 + L.diffDays(near.date, d) * 0.3 && !confirm(`${kg(w)} es muy distinto de tu tendencia. ¿Es correcto?`)) return;
+    if (!weightOK(w, d)) return;
     if (d === S.start && w <= S.goalWeight) return void (err.textContent = 'El peso inicial tiene que ser mayor que el objetivo.');
     S.weights[d] = w; if (d === S.start) S.startWeight = w;
     if (c != null) S.waist[d] = c; else if (!f.date) delete S.waist[d];
     close(); commit(`Peso guardado: ${kg(w)}`);
+  },
+  rweigh: (f) => {
+    const w = L.parseNum(f.w.value);
+    if (!(w >= 40 && w <= 350)) return void ($('.err', f).textContent = 'Escribe un peso entre 40 y 350 kg.');
+    if (!weightOK(w, day)) return;
+    S.weights[day] = w; save(); act.rnext();
+  },
+  rnumber: (f) => {
+    const v = parseInt(f.v.value.replace(/\D/g, ''), 10) || 0;
+    if (v > 100000) return void ($('.err', f).textContent = 'Escribe un número entre 0 y 100.000.');
+    L.setHabit(S, day, ritual.steps[ritual.i].id, v); save(); act.rnext();
+  },
+  name: (f) => { if (f.n) S.dragon = f.n.value.trim() || S.dragon || 'Brasa'; close(); commit(f.n ? `Hola, ${S.dragon}` : ''); },
+  describe: (f) => { const t = f.t.value.trim(); if (t) analyse({ text: t }); },
+  refine: (f) => { const t = f.t.value.trim(); if (t) analyse({ file: est.input.file, text: [est.input.text, t].filter(Boolean).join('. ') }); },
+  manual: (f) => { const k = +f.size.value; saveMeal({ name: f.n.value.trim() || 'Comida', kcal: k, protein: f.p.checked ? Math.max(L.PROTEIN_MIN, Math.round(k * 0.05)) : 0, veg: +f.v.value }); },
+  ai: (f) => {
+    const old = getAI(), key = f.k.value.trim() || old?.key;
+    if (!/^sk-ant-\S{20,}$/.test(key || '')) return void ($('.err', f).textContent = 'Esa clave no parece válida. Empieza por sk-ant-.');
+    setAI({ key, model: f.m.value }); close(); render(); toast('Listo. Ya puedes hacer fotos.');
   },
   number: (f) => {
     const v = f.v.value.trim() ? parseInt(f.v.value.replace(/\D/g, ''), 10) : 0;
