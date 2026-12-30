@@ -60,7 +60,12 @@ Fruta, verdura y legumbre dan 5 XP por tipo y día; el pescado, 10. Los cuatro e
 
 ## La pista del dragón
 
-Un duelo de pádel de 2 minutos y medio como máximo. Cada punto empuja al rival hacia su cristal; con 4 de ventaja, sale por él. Dos voleas cargan la pala: entonces se deja pasar la bola y se le pega al salir del cristal para soltar el golpe especial. Las bolas rojas hay que volearlas.
+Un duelo de pádel de 2 minutos y medio como máximo. El dragón corre solo; quien juega decide cuándo pegar y hacia dónde con un gesto corto en cualquier parte de la pantalla. Un aro se cierra sobre la bola en el momento justo. Cada punto empuja al rival hacia su cristal; con 4 de ventaja, sale por él.
+
+- **Bola normal:** se pega tras el bote o al salir del cristal.
+- **Golpe especial:** dos golpes buenos cargan la pala y el siguiente que salga del cristal lo suelta.
+- **Roja:** hay que pegarle antes del cristal.
+- **Globo:** hay que esperar al cristal. Con un golpe perfecto sale «por tres» y vale doble.
 
 Hay 8 rivales, cada uno con su manía, y 5 golpes. La Llamarada está siempre; los otros cuatro los preparan la fruta, la verdura, la legumbre y el pescado de hoy o de ayer.
 
@@ -116,6 +121,7 @@ npm test
 - `js/magic.js`: ingredientes mágicos
 - `js/photos.js`: diario de fotos
 - `js/duel.js`: reglas del duelo de pádel
+- `js/sound.js`: sonidos del duelo, sin archivos
 - `js/game.js`: dibujo y controles del juego
 - `js/menu.js`: menú pautado, rotación y compra
 - `js/report.js`, `informe.html`, `js/informe.js`: informe semanal

@@ -1,20 +1,20 @@
 // Reglas del duelo de pádel. Sin DOM ni reloj propio, para poder probarlo.
-// La red es una cuerda de la que tiran los dos: cada punto empuja a la bestia hacia su cristal o hacia ti.
-// Dos voleas cargan la pala. Cargada, deja pasar la bola y pégale al salir del cristal: golpe especial.
-// Bola roja: rompe el cristal, así que hay que volearla.
-export const W = 360, R = 8, TIME = 150, GOAL = 4, TOP = 16, CHARGE = 2;
-export const lineY = (g) => g.h - 122, glassY = (g) => g.h - 20, foeY = (push) => 128 - push * 20;
+// El dragón corre solo; quien juega decide cuándo pegar y hacia dónde. Pista: x de -1 a 1, z de 0 (tu cristal) a 1 (el suyo), y = altura.
+// Bola normal: se pega tras el bote o, con más premio, al salir del cristal. Roja: antes del cristal. Globo: solo tras el cristal, y si es perfecto sale «por tres».
+export const TIME = 150, GOAL = 4, CHARGE = 2, PZ = 0.17, PERFECT = 0.055, GOOD = 0.14, LATE = 0.21;
+const G = 2.2;
+export const foeZ = (push) => 0.8 + push * 0.03;
 
-// v: rapidez, pow: pegada, w: ancho de su pala, red: frecuencia de bolas rojas, err: puntería, trick: su manía
+// v: rapidez, think: reflejos, reach: alcance, pow: pegada, red y lob: frecuencia de rojas y globos, trick: su manía
 export const RIVALS = [
-  { id: 'golem', v: 165, pow: 0.92, w: 88, red: 0.1, err: 30, trick: 'nap', say: 'Se queda dormido a mitad de partido.' },
-  { id: 'fog', v: 190, pow: 1.0, w: 82, red: 0.16, err: 30, trick: 'fog', say: 'Tapa el centro de la pista con niebla.' },
-  { id: 'goblin', v: 222, pow: 1.08, w: 74, red: 0.2, err: 28, trick: 'cookies', say: 'Lanza galletas para despistarte.' },
-  { id: 'troll', v: 228, pow: 1.12, w: 86, red: 0.22, err: 26, trick: 'yawn', say: 'Sus bolas bostezan y luego aceleran.' },
-  { id: 'slime', v: 228, pow: 1.12, w: 82, red: 0.2, err: 25, trick: 'puddle', say: 'Deja un charco donde la bola bota raro.' },
-  { id: 'owl', v: 262, pow: 1.26, w: 78, red: 0.26, err: 24, trick: 'dark', say: 'Apaga las luces cuando le conviene.' },
-  { id: 'wolf', v: 285, pow: 1.36, w: 76, red: 0.4, err: 22, trick: 'rush', say: 'Corre mucho y abusa de las bolas rojas.' },
-  { id: 'doubt', v: 250, pow: 1.36, w: 78, red: 0.3, err: 20, trick: 'blink', say: 'Aparece donde no estaba.' },
+  { id: 'golem', v: 1.05, think: 0.25, reach: 0.3, pow: 0.96, red: 0.06, lob: 0.14, trick: 'nap', say: 'Se queda dormido a mitad de partido.' },
+  { id: 'fog', v: 1.25, think: 0.22, reach: 0.3, pow: 1.04, red: 0.12, lob: 0.13, trick: 'fog', say: 'Tapa el centro de la pista con niebla.' },
+  { id: 'goblin', v: 1.45, think: 0.2, reach: 0.3, pow: 1.12, red: 0.16, lob: 0.12, trick: 'cookies', say: 'Lanza galletas para despistarte.' },
+  { id: 'troll', v: 1.55, think: 0.19, reach: 0.31, pow: 1.16, red: 0.2, lob: 0.12, trick: 'yawn', say: 'Sus bolas bostezan y luego aceleran.' },
+  { id: 'slime', v: 1.68, think: 0.18, reach: 0.31, pow: 1.21, red: 0.22, lob: 0.11, trick: 'puddle', say: 'Deja un charco donde la bola patina.' },
+  { id: 'owl', v: 1.8, think: 0.16, reach: 0.32, pow: 1.27, red: 0.24, lob: 0.11, trick: 'dark', say: 'Apaga las luces cuando le conviene.' },
+  { id: 'wolf', v: 1.98, think: 0.14, reach: 0.31, pow: 1.36, red: 0.42, lob: 0.09, trick: 'rush', say: 'Corre mucho y abusa de las bolas rojas.' },
+  { id: 'doubt', v: 1.95, think: 0.14, reach: 0.32, pow: 1.4, red: 0.32, lob: 0.1, trick: 'blink', say: 'Aparece donde no estaba.' },
 ];
 // Golpes especiales: salen del cristal y dependen de lo que hayas comido.
 export const POWERS = [
@@ -27,91 +27,112 @@ export const POWERS = [
 
 export function newDuel({ h = 600, rival = 'golem', power = 'fire', rnd = Math.random } = {}) {
   const cfg = RIVALS.find((x) => x.id === rival) || RIVALS[0];
-  return { h, rnd, power, t: TIME, push: 0, low: 0, glass: 0, charge: 0, best: 0, rally: 0, state: 'wait', wait: 1.6, clock: 0, win: null, gold: false,
-    pad: { x: W / 2, w: 92 }, foe: { ...cfg, x: W / 2, y: foeY(0), aim: W / 2, stun: 0, cool: 5 }, ball: { x: W / 2, y: h - 140, vx: 0, vy: 0, kind: 'n', wall: false, age: 0 }, extra: [], cookies: [], puddle: null, nap: 0, dark: 0 };
+  return { h, rnd, power, t: TIME, push: 0, low: 0, glass: 0, charge: 0, best: 0, rally: 0, streak: 0, state: 'wait', wait: 1.6, clock: 0, win: null, gold: false, idle: 0,
+    me: { x: 0, swing: 0, dir: 0 }, foe: { ...cfg, x: 0, z: foeZ(0), stun: 0, cool: 5, wait: 0, off: 0 }, ball: { x: 0, y: 0.15, z: PZ, vx: 0, vy: 0, vz: 0, kind: 'n', side: 1 }, shot: null, extra: [], cookies: [], puddle: null, nap: 0, dark: 0 };
 }
-export function move(g, x) { g.pad.x = Math.max(g.pad.w / 2, Math.min(W - g.pad.w / 2, x)); }
-export const pace = (g) => Math.min(480, 330 + 7 * g.rally);
-export function stars(g) { return g.win ? 1 + (g.glass >= 3) + (g.low >= 0) : 0; }
+export const stars = (g) => (g.win ? 1 + (g.glass >= 3) + (g.low >= 0) : 0);
+// Momento ideal de golpeo que toca ahora: { at, wall } o null.
+export function next(g) {
+  const s = g.shot; if (!s || g.state !== 'live') return null; const wantWall = s.a == null || s.b != null && g.charge >= CHARGE;
+  return !wantWall && s.t <= s.a + LATE ? { at: s.a, wall: false } : s.b != null ? { at: s.b, wall: true } : null;
+}
 
-const fold = (x) => { const a = R, b = W - R, s = b - a, k = (((x - a) % (2 * s)) + 2 * s) % (2 * s); return a + (k > s ? 2 * s - k : k); };
-function shoot(b, a, v, up) { b.vx = Math.sin(a) * v; b.vy = Math.cos(a) * v * (up ? -1 : 1); b.base = v; b.wall = false; b.age = 0; b.y0 = b.y; }
+function aim(b, x, z, T) { b.vx = (x - b.x) / T; b.vz = (z - b.z) / T; b.vy = (G * T * T / 2 - b.y) / T; b.n = 0; b.wall = false; b.age = 0; }
+// Vuelo con bote en el suelo y rebote en los cristales. Devuelve 'floor', 'wall' o nada.
+function fly(b, dt, g) {
+  if (b.lazy) dt *= b.age < 0.5 ? 0.6 : 1.35; b.age += dt; let r = null;
+  b.x += (b.vx + (b.wave ? Math.cos(b.age * 14) * 1.5 : 0)) * dt; b.z += b.vz * dt; b.vy -= G * dt; b.y += b.vy * dt;
+  if (Math.abs(b.x) > 0.97) { b.x = Math.sign(b.x) * 0.97; b.vx *= -0.8; }
+  if (b.y < 0) { b.y = 0; b.vy = Math.abs(b.vy) * 0.8; b.vx *= 0.9; b.vz *= 0.9; b.n++; r = 'floor'; const p = g.puddle; if (p && b.side < 0 && b.n === 1 && Math.abs(b.x - p.x) < p.r) { b.vz *= 1.35; b.vy *= 0.85; b.splash = true; } }
+  if (b.z < 0 && b.side < 0 || b.z > 1 && b.side > 0) { b.z = b.z < 0.5 ? 0 : 1; b.vz *= -0.55; b.vx *= 0.7; b.wall = true; r = 'wall'; if (b.side < 0) b.vy = Math.max(b.vy, 0.35); }
+  return r;
+}
+const DT = 1 / 240;
+// Adelanta el vuelo para saber cuándo se podrá pegar y dónde.
+function read(g) {
+  const b = { ...g.ball }, s = { t: 0, a: null, b: null, x: 0, xb: 0, red: b.kind === 'red', lob: b.kind === 'lob' }; let t = 0, wall = 0; const path = [];
+  while (t < 5) {
+    t += DT; const z = b.z, r = fly(b, DT, g);
+    if (s.a == null && !b.wall && z > PZ && b.z <= PZ) { s.x = b.x; if (!s.lob) s.a = t; }
+    if (r === 'wall') { if (s.red) break; wall = t; } if (r === 'floor' && b.n === 2) break; if (wall) path.push(b.x);
+  }
+  if (wall) { const i = Math.floor(path.length * 0.5); s.b = wall + i * DT; s.xb = path[i] ?? s.x; } // a mitad de camino entre el cristal y el segundo bote
+  if (s.a == null && s.b == null) s.a = t - 0.15; s.end = t; return s;
+}
 
 export function step(g, dt) {
   const ev = []; if (g.state === 'over') return ev;
-  g.clock += dt; const f = g.foe, b = g.ball; f.stun = Math.max(0, f.stun - dt); g.nap = Math.max(0, g.nap - dt); g.dark = Math.max(0, g.dark - dt);
-  f.y += (foeY(g.push) - f.y) * Math.min(1, dt * 7);
+  const f = g.foe, b = g.ball, me = g.me; g.clock += dt; f.z += (foeZ(g.push) - f.z) * Math.min(1, dt * 7); me.swing = Math.max(0, me.swing - dt); g.idle = Math.max(0, g.idle - dt); f.hit = Math.max(0, (f.hit || 0) - dt);
   if (g.state === 'wait') {
-    b.x = g.pad.x; b.y = lineY(g) - R - 8; f.x += Math.max(-f.v * dt, Math.min(f.v * dt, W / 2 - f.x)); g.wait -= dt;
-    if (g.wait <= 0) { g.state = 'live'; g.rally = 0; b.kind = 'n'; shoot(b, (g.rnd() - 0.5) * 0.9, pace(g), true); plan(g); ev.push({ k: 'serve', x: b.x, y: b.y }); }
+    g.wait -= dt; me.x += (0 - me.x) * Math.min(1, dt * 5); f.x += Math.max(-f.v * dt, Math.min(f.v * dt, -f.x));
+    if (b.out && g.wait > 0.55) { b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; } else { b.out = false; b.x = me.x + 0.14; b.y = 0.15; b.z = PZ; }
+    if (g.wait <= 0) { g.state = 'live'; g.rally = 0; b.kind = 'n'; launch(g, (g.rnd() - 0.5) * 0.7, 1.05); ev.push({ k: 'serve', x: b.x, y: b.y, z: b.z }); }
     return ev;
   }
-  g.t = Math.max(0, g.t - dt); tricks(g, dt, ev); chase(g, dt);
-  const n = Math.max(1, Math.ceil(Math.hypot(b.vx, b.vy) * dt / 4)); for (let i = 0; i < n && g.state === 'live'; i++) tick(g, dt / n, ev);
+  g.t = Math.max(0, g.t - dt); tricks(g, dt, ev);
+  for (let left = dt; left > 1e-9 && g.state === 'live'; left -= DT) tick(g, Math.min(DT, left), ev);
   return ev;
 }
-function plan(g) { const f = g.foe, b = g.ball, e = f.err + g.rally * 2.2 + (b.kind === 'power' ? 26 : 0) + (b.wave ? 34 : 0); f.off = (g.rnd() + g.rnd() - 1) * e * 1.6; }
-function chase(g, dt) {
-  const f = g.foe, b = g.ball; if (f.stun || g.nap) return;
-  const mine = b.vy < 0 || b.wall && b.y < f.y; let to = W / 2 + (g.pad.x - W / 2) * -0.15;
-  if (mine) {
-    if (f.trick === 'blink' && !f.cool && b.vy < 0 && b.y - f.y < 90 && Math.abs(fold(b.x + b.vx * (f.y - b.y) / b.vy) - f.x) > f.w * 0.7) { f.x = Math.max(f.w / 2, Math.min(W - f.w / 2, fold(b.x + b.vx * (f.y - b.y) / b.vy))); f.cool = 11; f.puff = g.clock; return; }
-    const d = b.vy < 0 && b.y > f.y ? b.y - f.y : b.vy < 0 ? b.y - TOP + f.y - TOP : f.y - b.y; to = fold(b.x + b.vx * Math.max(0, d) / Math.max(120, Math.abs(b.vy))) + f.off;
-  }
-  const s = f.v * (mine ? 1 : 0.5) * dt; f.x = Math.max(f.w / 2, Math.min(W - f.w / 2, f.x + Math.max(-s, Math.min(s, to - f.x))));
+function launch(g, x, T) { const b = g.ball; b.side = 1; b.lazy = b.wave = b.splash = false; aim(b, x, g.foe.z - 0.1, T); g.shot = null; g.foe.wait = g.foe.think; g.foe.off = (g.rnd() + g.rnd() - 1) * (0.1 + Math.min(0.12, g.rally * 0.012) + (b.kind === 'power' && g.power === 'p' ? 0.35 : 0)); }
+const pace = (g) => Math.max(0.78, 1 - g.rally * 0.014);
+
+// Un gesto. dir va de -1 (esquina izquierda) a 1 (derecha). Devuelve sucesos, como step.
+// lag: segundos que ha tardado el propio gesto, para no contarlos como retraso.
+export function swing(g, dir, lag = 0) {
+  const ev = [], s = g.shot, b = g.ball, me = g.me; if (!s || g.state !== 'live' || g.idle) return ev;
+  const da = s.a == null ? 9 : s.t - lag - s.a, db = s.b == null ? 9 : s.t - lag - s.b, wall = Math.abs(db) < Math.abs(da), d = wall ? db : da, off = Math.abs(d) * (wall ? 1.25 : 1); // el cristal pide más tino
+  if (d < -0.42) return ev; // aún está lejos
+  me.swing = 0.28; me.dir = dir;
+  if (off > LATE) { g.idle = 0.24; g.streak = 0; ev.push({ k: 'whiff', x: me.x, y: 0.2, z: PZ, early: d < 0 }); return ev; }
+  const q = off <= PERFECT ? 2 : off <= GOOD ? 1 : 0; g.rally++; g.best = Math.max(g.best, g.rally); g.streak = q === 2 ? g.streak + 1 : 0;
+  const at = { x: b.x, y: b.y, z: b.z };
+  if (s.lob && q === 2) { g.glass++; b.out = true; b.kind = 'power'; b.vx = (dir < 0 ? -1 : 1) * 1.5; b.vy = 1.5; b.vz = 0.9; ev.push({ k: 'out', ...at, q }); point(g, 1, 2, ev, at, 'out'); return ev; }
+  const special = wall && g.charge >= CHARGE && q > 0; if (special) { g.charge = 0; g.glass++; } else if (q) g.charge = Math.min(CHARGE, g.charge + 1);
+  b.kind = special ? 'power' : 'n'; let T = [1.2, 0.95, 0.78][q] * pace(g) * (special ? 0.9 : wall ? 1.06 : 1); const x = Math.max(-0.92, Math.min(0.92, dir * [0.55, 0.85, 0.92][q]));
+  if (special) T *= { fire: 0.7, f: 0.8, v: 0.95, l: 0.68, p: 0.85 }[g.power];
+  launch(g, x, T); if (special && g.power === 'p') b.wave = true; if (special && g.power === 'v') g.foe.stun = 0.24;
+  if (special && g.power === 'f') g.extra = [-0.75, 0.75].map((o) => { const e = { ...b }; aim(e, Math.max(-0.92, Math.min(0.92, x + o > 0.95 ? x - 0.4 : x + o < -0.95 ? x + 0.4 : x + o)), g.foe.z - 0.1, T * 1.05); return e; });
+  ev.push({ k: special ? 'power' : 'hit', ...at, q, wall, ready: !special && q > 0 && g.charge === CHARGE }); return ev;
 }
+
 function tricks(g, dt, ev) {
-  const f = g.foe; f.cool = Math.max(0, f.cool - dt); g.cookies.forEach((c) => { c.x = fold(c.x + c.vx * dt); c.y += c.vy * dt; }); g.cookies = g.cookies.filter((c) => c.y < g.h);
-  if (f.cool) return;
-  if (f.trick === 'nap') { g.nap = 1.5; f.cool = 9; ev.push({ k: 'trick', id: 'nap', x: f.x, y: f.y }); }
-  if (f.trick === 'dark') { g.dark = 4.5; f.cool = 11; ev.push({ k: 'trick', id: 'dark', x: f.x, y: f.y }); }
-  if (f.trick === 'puddle') { g.puddle = { x: 70 + g.rnd() * (W - 140), y: g.h * 0.55, r: 30 }; f.cool = 10; }
+  const f = g.foe; f.cool = Math.max(0, f.cool - dt); g.nap = Math.max(0, g.nap - dt); g.dark = Math.max(0, g.dark - dt); f.stun = Math.max(0, f.stun - dt);
+  if (f.cool) return; const at = { x: f.x, y: 0.2, z: f.z };
+  if (f.trick === 'nap') { g.nap = 1.5; f.cool = 9; ev.push({ k: 'trick', id: 'nap', ...at }); }
+  if (f.trick === 'dark') { g.dark = 4.5; f.cool = 11; ev.push({ k: 'trick', id: 'dark', ...at }); }
+  if (f.trick === 'puddle' && !g.shot) { g.puddle = { x: g.rnd() < 0.5 ? -0.45 : 0.45, r: 0.36, z: 0.28 }; f.cool = 10; }
 }
 function tick(g, dt, ev) {
-  const b = g.ball, f = g.foe, Y = lineY(g); b.age += dt;
-  const k = b.lazy ? (b.age < 0.55 ? 0.55 : 1.5) : 1, wob = b.wave ? Math.cos(b.age * 15) * 330 : 0;
-  b.x += (b.vx + wob) * dt * k; b.y += b.vy * dt * k;
-  if (b.x < R) { b.x = R; b.vx = Math.abs(b.vx); } else if (b.x > W - R) { b.x = W - R; b.vx = -Math.abs(b.vx); }
-  if (g.puddle && b.vy > 0 && !b.splash && Math.hypot(b.x - g.puddle.x, (b.y - g.puddle.y) * 2) < g.puddle.r) { b.splash = true; b.vx = -b.vx + (g.rnd() - 0.5) * 90; ev.push({ k: 'splash', x: b.x, y: b.y }); }
-
-  for (const e of g.extra) { e.x += e.vx * dt; e.y += e.vy * dt; if (e.x < R || e.x > W - R) { e.vx *= -1; e.x = Math.max(R, Math.min(W - R, e.x)); } if (e.y < f.y + R && e.y > f.y - 12 && Math.abs(e.x - f.x) < f.w / 2 + R) { e.gone = true; ev.push({ k: 'pop', x: e.x, y: e.y }); } else if (e.y < TOP) { e.gone = true; return point(g, 1, 2, ev, e, 'glass'); } }
-  g.extra = g.extra.filter((e) => !e.gone);
-
-  if (b.vy > 0 && !b.wall) { // viene hacia ti
-    if (b.y + R >= Y && b.y < Y + 14 && Math.abs(b.x - g.pad.x) <= g.pad.w / 2 + R) return hit(g, false, ev);
-    if (b.y + R >= glassY(g)) { if (b.kind === 'red') return point(g, -1, 1, ev, b, 'glass'); b.y = glassY(g) - R; b.vy = -Math.abs(b.vy) * 0.62; b.vx *= 0.55; b.wall = true; b.lazy = b.wave = false; ev.push({ k: 'wall', x: b.x, y: b.y }); }
-  } else if (b.wall && b.vy < 0 && b.y > g.h / 2) { // ha salido de tu cristal
-    if (b.y <= Y + 14 && Math.abs(b.x - g.pad.x) <= g.pad.w / 2 + R) return hit(g, true, ev);
-    if (b.y < Y - 26) return point(g, -1, 1, ev, b, 'double');
-  } else if (b.vy < 0) { // va hacia la bestia
-    if (b.y - R <= f.y + 6 && b.y > f.y - 14 && Math.abs(b.x - f.x) <= f.w / 2 + R) return back(g, ev);
-    if (b.y - R <= TOP) { if (b.kind === 'power') return point(g, 1, 2, ev, b, 'glass'); b.y = TOP + R; b.vy = Math.abs(b.vy) * 0.62; b.vx *= 0.55; b.wall = true; ev.push({ k: 'wall', x: b.x, y: b.y }); }
-  } else { // ha salido del cristal de la bestia
-    if (b.y >= f.y - 10 && b.y < f.y + 26 && Math.abs(b.x - f.x) <= f.w / 2 + R) return back(g, ev);
-    if (b.y >= f.y + 26) return point(g, 1, 1, ev, b, 'double');
+  const b = g.ball, f = g.foe, me = g.me, z0 = b.z, r = fly(b, dt, g), at = { x: b.x, y: b.y, z: b.z };
+  for (const c of g.cookies) { c.age += dt; c.x += c.vx * dt; c.z += c.vz * dt; c.vy -= G * dt; c.y += c.vy * dt; if (c.y < 0) { c.y = 0; c.vy = Math.abs(c.vy) * 0.8; } } g.cookies = g.cookies.filter((c) => c.z > 0);
+  if (r) ev.push({ k: r, ...at, mine: b.side < 0, splash: b.splash && b.n === 1 });
+  if (b.side < 0) { // viene hacia ti
+    const s = g.shot; s.t += dt; const wall = s.a == null || s.t > s.a + LATE || s.b != null && g.charge >= CHARGE, to = (wall ? s.xb : s.x), side = to > 0 ? -0.17 : 0.17; me.face = -Math.sign(side); me.back = b.wall;
+    me.x += Math.max(-2.2 * dt, Math.min(2.2 * dt, to + side - me.x));
+    if (!f.stun && !g.nap) f.x += Math.max(-0.6 * f.v * dt, Math.min(0.6 * f.v * dt, -f.x)); // se recoloca
+    if (s.red && r === 'wall') return point(g, -1, 1, ev, at, 'glass'); if (r === 'floor' && b.n === 2) return point(g, -1, 1, ev, at, 'double'); return;
   }
-}
-function hit(g, wall, ev) {
-  const special = wall && g.charge >= CHARGE, full = g.charge >= CHARGE; if (special) g.charge = 0; else if (!wall) g.charge = Math.min(CHARGE, g.charge + 1);
-  const b = g.ball, f = g.foe, a = Math.max(-1, Math.min(1, (b.x - g.pad.x) / (g.pad.w / 2))) * 0.95; g.rally++; g.best = Math.max(g.best, g.rally); b.y = lineY(g) - R; b.splash = b.lazy = b.wave = false; b.kind = special ? 'power' : 'n';
-  let v = pace(g);
-  if (special) {
-    g.glass++; v *= { fire: 1.35, f: 1.15, v: 1.2, l: 1.7, p: 1.15 }[g.power];
-    if (g.power === 'f') g.extra = [-0.42, 0.42].map((d) => { const e = { x: b.x, y: b.y }; shoot(e, a + d, v, true); return e; });
-    if (g.power === 'v') f.stun = 0.75; if (g.power === 'p') b.wave = true;
+  me.x += (0 - me.x) * Math.min(1, dt * 1.6);
+  if (!f.stun && !g.nap) {
+    f.wait -= dt; const T = (f.z - b.z) / b.vz; let to = b.wall || T < 0 ? b.x : b.x + b.vx * T; to = Math.max(-0.95, Math.min(0.95, to)) + f.off;
+    if (f.trick === 'blink' && !f.cool && !b.wall && b.z > f.z - 0.15 && Math.abs(to - f.x) > f.reach * 0.8) { f.x = to; f.cool = 11; f.puff = g.clock; }
+    if (f.wait <= 0) f.x += Math.max(-f.v * dt, Math.min(f.v * dt, to - f.x));
   }
-  shoot(b, a, v, true); plan(g); ev.push({ k: special ? 'power' : 'hit', x: b.x, y: b.y, wall, ready: !special && !full && g.charge >= CHARGE });
+  for (const e of g.extra) { const z = e.z, q = fly(e, dt, g); if (z < f.z && e.z >= f.z && Math.abs(e.x - f.x) < f.reach) { e.gone = true; ev.push({ k: 'pop', x: e.x, y: e.y, z: e.z }); } else if (q === 'wall') return point(g, 1, 2, ev, { x: e.x, y: e.y, z: e.z }, 'glass'); } g.extra = g.extra.filter((e) => !e.gone);
+  const near = Math.abs(b.x - f.x) < f.reach && b.y < 0.6;
+  if (near && (!b.wall && z0 < f.z && b.z >= f.z || b.wall && b.kind !== 'power' && Math.abs(b.z - f.z) < 0.09 && !f.stun && !g.nap)) return back(g, ev);
+  if (r === 'wall' && b.kind === 'power') return point(g, 1, 2, ev, at, 'glass'); if (r === 'floor' && b.n === 2) return point(g, 1, 1, ev, at, 'double');
 }
 function back(g, ev) {
-  const b = g.ball, f = g.foe, burnt = b.kind === 'power' && g.power === 'fire', Y = lineY(g); g.rally++; g.extra = []; b.y = f.y + R + 8; b.wave = b.splash = false;
-  const away = g.pad.x > W / 2 ? 40 + g.rnd() * 100 : W - 40 - g.rnd() * 100, tx = g.rnd() < 0.55 ? away : 40 + g.rnd() * (W - 80), a = Math.max(-0.85, Math.min(0.85, Math.atan2(tx - b.x, Y - b.y)));
-  b.kind = !burnt && g.rally > 2 && g.rnd() < f.red ? 'red' : 'n'; b.lazy = f.trick === 'yawn' && g.rnd() < 0.55;
-  shoot(b, a, pace(g) * f.pow * (b.kind === 'red' ? 1.12 : burnt ? 0.8 : 0.96), false); if (burnt) f.stun = 1;
-  if (f.trick === 'cookies' && g.rnd() < 0.5) g.cookies = [-1, 1].map((s) => ({ x: b.x, y: b.y, vx: s * (90 + g.rnd() * 120), vy: b.vy * (0.85 + g.rnd() * 0.2) }));
-  ev.push({ k: 'back', x: b.x, y: b.y, kind: b.kind, burnt });
+  const b = g.ball, f = g.foe, burnt = b.kind === 'power' && g.power === 'fire', hard = b.kind === 'power'; g.rally++; g.extra = []; f.hit = 0.25; b.side = -1; b.wave = b.splash = false;
+  const roll = g.rnd(), first = g.rally <= 2; b.kind = !hard && !first && roll < f.red ? 'red' : !first && roll > 1 - f.lob ? 'lob' : 'n'; b.lazy = f.trick === 'yawn' && b.kind === 'n' && g.rnd() < 0.55;
+  const T = { n: 1.02, red: 0.8, lob: 1.65 }[b.kind] / (b.kind === 'lob' ? 1 : f.pow) * (b.kind === 'lob' ? 1 : pace(g)) * (burnt ? 1.2 : 1) * (0.93 + g.rnd() * 0.14);
+  aim(b, (g.rnd() * 2 - 1) * 0.72, b.kind === 'lob' ? 0.2 : 0.27 + g.rnd() * 0.06, T); if (burnt) f.stun = 1; g.shot = read(g); g.idle = 0;
+  if (f.trick === 'cookies' && g.rnd() < 0.55) g.cookies = [-0.7, 0.7].map((x) => { const c = { x: b.x, y: b.y, z: b.z }; aim(c, x + (g.rnd() - 0.5) * 0.4, 0.3, T * (0.8 + g.rnd() * 0.15)); return c; });
+  ev.push({ k: 'back', x: b.x, y: b.y, z: b.z, kind: b.kind, burnt });
 }
 function point(g, who, n, ev, at, how) {
-  g.push = Math.max(-GOAL, Math.min(GOAL, g.push + who * n)); g.low = Math.min(g.low, g.push); g.extra = []; g.cookies = []; g.nap = 0; g.foe.stun = 0; g.state = 'wait'; g.wait = 1.5; g.ball.kind = 'n'; g.ball.wall = g.ball.wave = g.ball.lazy = g.ball.splash = false;
-  ev.push({ k: 'point', who, n, x: at.x, y: at.y, how });
+  g.push = Math.max(-GOAL, Math.min(GOAL, g.push + who * n)); g.low = Math.min(g.low, g.push); g.extra = []; g.cookies = []; g.nap = 0; g.foe.stun = 0; g.shot = null; g.idle = 0; g.state = 'wait'; g.wait = 1.45; if (!g.ball.out) g.ball.kind = 'n'; g.ball.lazy = g.ball.wave = g.ball.splash = false;
+  ev.push({ k: 'point', who, n, ...at, how });
   if (Math.abs(g.push) === GOAL || (g.t <= 0 && g.push)) { g.state = 'over'; g.win = g.push > 0; ev.push({ k: 'over', win: g.win }); } else if (g.t <= 0 && !g.gold) { g.gold = true; ev.push({ k: 'gold' }); }
 }

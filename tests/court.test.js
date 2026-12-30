@@ -28,20 +28,25 @@ test('la escalera se abre ganando y guarda las mejores estrellas', () => {
 test('lo que comes prepara los golpes, hoy y ayer', () => {
   const s = mk(); assert.deepEqual(L.powersReady(s, A), ['fire']); L.addMeal(s, A, { name: 'Merluza con ensalada', kcal: 400 }); assert.deepEqual(L.powersReady(s, D2), ['fire', 'v', 'p']); assert.deepEqual(L.powersReady(s, L.addDays(D2, 1)), ['fire']);
 });
-// Jugador automático: volea y, con la pala cargada, espera al cristal.
-function duel(rival, power, seed, bot = true) {
-  let r = seed; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, g = D.newDuel({ rival, power, rnd }), seen = new Set(); let n = 0;
-  while (g.state !== 'over' && n++ < 60 * 400) {
-    const b = g.ball, pass = b.vy > 0 && !b.wall && b.kind !== 'red' && g.charge >= D.CHARGE && b.y > D.lineY(g) - 150; if (bot) D.move(g, pass ? b.x + (b.x > 180 ? -1 : 1) * 70 : b.x + Math.sin(n / 50) * 30); else D.move(g, 0);
-    for (const e of D.step(g, 1 / 60)) seen.add(e.k); assert.ok(b.x >= D.R - 1e-6 && b.x <= D.W - D.R + 1e-6 && b.y > 0 && b.y < g.h, `${rival} ${power}: ${b.x},${b.y}`); assert.ok(Math.abs(g.push) <= D.GOAL);
+// Jugador automático: err es su error de ritmo en segundos.
+function duel(rival, power, seed, err = 0.04, bot = true) {
+  let r = seed; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, g = D.newDuel({ rival, power, rnd }), seen = new Set(); let n = 0, last = null, when = 0;
+  while (g.state !== 'over' && n++ < 60 * 500) {
+    const s = g.shot, ev = []; if (bot && s && s !== last) { last = s; when = (s.a == null || s.b != null && g.charge >= D.CHARGE ? s.b : s.a) + (rnd() * 2 - 1) * err; } if (bot && s && s.t >= when) { when = 99; ev.push(...D.swing(g, g.foe.x > 0 ? -1 : 1)); }
+    ev.push(...D.step(g, 1 / 60)); for (const e of ev) { seen.add(e.k); if (e.kind) seen.add(e.kind); } const b = g.ball; if (!b.out) assert.ok(Math.abs(b.x) <= 1 && b.z >= 0 && b.z <= 1 && b.y >= 0 && b.y < 2, `${rival} ${power}: ${b.x},${b.y},${b.z}`); assert.ok(Math.abs(g.push) <= D.GOAL && Math.abs(g.me.x) < 1.3 && Math.abs(g.foe.x) < 1.6);
   }
   assert.equal(g.state, 'over', `${rival} ${power} no acaba`); return { g, seen };
 }
 test('todos los rivales y golpes: la bola no se escapa y el duelo acaba', () => {
-  for (const r of D.RIVALS) for (const p of D.POWERS) for (const seed of [3, 77]) { const { g, seen } = duel(r.id, p.id, seed); assert.ok(seen.has('power') && seen.has('point')); assert.ok(g.win ? D.stars(g) >= 1 : D.stars(g) === 0); }
+  const all = new Set(); for (const r of D.RIVALS) for (const p of D.POWERS) for (const seed of [3, 77]) { const { g, seen } = duel(r.id, p.id, seed); seen.forEach((x) => all.add(x)); assert.ok(seen.has('point')); assert.ok(g.win ? D.stars(g) >= 1 : D.stars(g) === 0); }
+  for (const k of ['power', 'red', 'lob', 'out', 'wall', 'floor', 'hit']) assert.ok(all.has(k), k);
 });
-test('sin jugar se pierde, y hay estrella por cada mérito', () => { const { g } = duel('golem', 'fire', 5, false); assert.equal(g.win, false); assert.equal(D.stars({ win: true, glass: 3, low: 0 }), 3); assert.equal(D.stars({ win: true, glass: 0, low: -2 }), 1); });
-test('el especial solo sale del cristal y con carga; la roja no se deja pasar', () => {
-  const set = (o) => { const g = D.newDuel({ rnd: () => 0.5 }); g.state = 'live'; Object.assign(g.ball, { x: 180, y: 400, vx: 0, vy: 330, kind: 'n' }, o); return g; }, run = (g, away) => { const out = []; for (let i = 0; i < 200 && !out.some((e) => ['hit', 'power', 'point'].includes(e.k)); i++) { D.move(g, g.ball.wall || !away ? g.ball.x : 60); out.push(...D.step(g, 1 / 120)); } return out.at(-1).k; };
-  const a = set(); assert.equal(run(a), 'hit'); assert.equal(a.charge, 1); const b = set(); assert.equal(run(b, true), 'hit'); assert.equal(b.charge, 0); const c = set(); c.charge = 2; assert.equal(run(c, true), 'power'); assert.equal(c.charge, 0); const d = set({ kind: 'red' }); d.charge = 2; assert.equal(run(d, true), 'point'); assert.equal(d.push, -1);
+test('sin jugar se pierde, y hay estrella por cada mérito', () => { const { g } = duel('golem', 'fire', 5, 0, false); assert.equal(g.win, false); assert.equal(D.stars({ win: true, glass: 3, low: 0 }), 3); assert.equal(D.stars({ win: true, glass: 0, low: -2 }), 1); });
+test('siempre hay tiempo para reaccionar y para el cristal', () => {
+  for (const r of D.RIVALS) for (const seed of [9, 21]) { let q = seed; const g = D.newDuel({ rival: r.id, rnd: () => (q = (q * 16807) % 2147483647) / 2147483647 }); let last = null, n = 0; while (g.state !== 'over' && n++ < 20000) { D.step(g, 1 / 60); const s = g.shot; if (s && s !== last) { last = s; assert.ok((s.a ?? s.b) > 0.45, `${r.id}: ${s.a ?? s.b}`); assert.equal(s.b == null, s.red); assert.equal(s.a == null, s.lob); if (s.b != null) assert.ok(s.end - s.b > 0.1); if (s.a != null && s.b != null) assert.ok(s.b - s.a > 0.3); } if (s && s.t >= (s.a ?? s.b)) D.swing(g, 0); } }
+});
+test('el ritmo decide el golpe, y el especial pide cristal y carga', () => {
+  const at = (when, wall, charge = 0) => { const g = D.newDuel({ rnd: () => 0.5 }); while (!g.shot) D.step(g, 1 / 240); g.charge = charge; const s = g.shot, to = (wall ? s.b : s.a) + when; while (g.shot === s && s.t < to) D.step(g, 1 / 240); return [D.swing(g, 1)[0], g]; };
+  assert.equal(at(0)[0].q, 2); assert.equal(at(-0.1)[0].q, 1); assert.equal(at(-0.18)[0].q, 0); assert.equal(at(-0.3)[0].k, 'whiff'); assert.equal(at(-0.6)[0], undefined);
+  assert.equal(at(0)[1].charge, 1); assert.equal(at(0, true)[0].k, 'hit'); const [e, g] = at(0, true, 2); assert.equal(e.k, 'power'); assert.equal(g.charge, 0); assert.equal(g.glass, 1); assert.equal(at(0, false, 2)[0].k, 'hit');
 });
