@@ -50,6 +50,8 @@ Con menú, la orientación de calorías y proteína es la media estimada de sus 
 
 En **Ajustes > Tu deporte** marcas tus días fijos. Esos días, Hoy propone qué comer antes y después, suma un extra a la orientación del menú (300 kcal por defecto) y te deja anotar el partido, que cumple la misión de moverte. Ganar o perder puntúa igual.
 
+En **Calendario de liga** añades los enfrentamientos. Cada uno es un combate contra una bestia mayor: dormir, comer y merendar le quitan vida antes de empezar, y jugarlo da 50 XP, 50 monedas y un trofeo, ganes o pierdas. Los rivales no aparecen en el informe.
+
 ## Informe para el nutricionista
 
 En **Progreso > Preparar informe** se crea un enlace con las comidas de una semana, medias, reparto por momento del día y puntos para revisar en consulta. Se puede imprimir o guardar en PDF.

@@ -54,6 +54,11 @@ const SAY = {
   some: ['Me he despertado. ¿Seguimos o finjo que duermo?', 'Ya tengo un ojo abierto. El otro negocia.', 'Calentando motores. Bueno, lava.'],
   back: ['Te guardaba el sitio. Y calentito.', 'Has vuelto. No he tocado nada. Casi nada.'],
   sleep: ['Zzz… cinco minutos más… o cinco siglos…', 'Zzz… no soy vago, ahorro fuego…', 'Zzz… despiértame y te cuento un secreto…'],
+  duel: ['Hoy hay combate. He afilado las garras y la pala.', 'Día de liga. Yo pongo el fuego y tú la derecha.', 'He estudiado a la bestia. Conclusión: es fea.', 'Tranqui, estoy tranquilo. ¿Estás tranquilo? Yo sí. ¿Y tú?'],
+  eve: ['Mañana, combate. Cena sin prisas y a la cueva pronto.', 'Mañana toca liga. Deja la bolsa lista y yo vigilo la puerta.', 'Víspera de combate: hidratos en la cena y ocho horas de ronquidos.'],
+  duelg: ['¡Ha caído! Ya he encargado la estatua.', '¡Combate ganado! He rugido tan fuerte que ha nevado.'],
+  duelp: ['Se ha ido cojeando. La próxima vez no corre tanto.', 'Hoy ganó por poco. Yo la vi sudar.'],
+  duelj: ['Combate librado. El marcador, entre nosotros.', 'Has estado en la arena. Eso es lo que cuenta la leyenda.'],
   tickle: ['¡Jajaja! ¡En las escamas no!', 'Una vez estornudé en una barbacoa. Quedó muy hecha.', '¿Sabes por qué no juego al escondite? Por el humo.', 'Mi golpe secreto es la bandeja. La de horno.', 'De pequeño quería ser lagartija. Menos presión.', 'Hago cardio: persigo mi propia cola.', 'Mi signo del zodiaco es Chimenea.', 'Brócoli hervido: ni los trolls. Al horno, hablamos.'],
 };
 const hash = (t) => [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);

@@ -263,3 +263,14 @@ a.btn { color: inherit; text-decoration: none; }
 .t-spin { animation: ts .8s; } @keyframes ts { 50% { transform: translateY(-34px) rotate(180deg) } to { transform: rotate(360deg) } }
 .t-wobble { animation: tw .8s; } @keyframes tw { 20%, 60% { transform: rotate(-13deg) } 40%, 80% { transform: rotate(13deg) } }
 @media (prefers-reduced-motion: reduce) { .die, .reveal, .xpfloat, .hit, .bigpet { animation: none !important; } }
+
+/* combates de liga */
+.boss { width: 100%; display: block; overflow: visible; } .aura { transform-origin: 80px 88px; animation: aura 24s linear infinite; } @keyframes aura { to { transform: rotate(360deg) } }
+.arena { border: 2px solid #E9A93A; } .arena .foe-txt h3 { margin: 0; }
+.prep { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; } .prep li > * { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 12px; border-radius: 13px; border: 2px dashed var(--line); font-size: 15px; font-weight: 600; } .prep button { border-style: solid; }
+.prep .icon { width: 18px; height: 18px; opacity: .3; } .prep .on > * { background: var(--ok); color: var(--on-ok); border-color: transparent; } .prep .on .icon { opacity: 1; }
+.nextduel { width: 100%; text-align: left; } .foe-art { display: block; } .mini { width: 46px; flex: none; }
+.vs { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: end; width: 100%; max-width: 320px; } .vs .pet { width: 100%; }
+.boss.down { animation: down .6s cubic-bezier(.3, 1.5, .6, 1); } @keyframes down { from { transform: translateY(-34px) rotate(16deg) } }
+.trophies { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; } .trophies button { flex: 0 0 112px; display: grid; gap: 2px; justify-items: center; text-align: center; background: var(--card); border-radius: 15px; padding: 12px 8px; } .trophies button > span:first-child { width: 72px; }
+@media (prefers-reduced-motion: reduce) { .aura, .boss.down { animation: none; } }

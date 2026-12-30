@@ -56,6 +56,18 @@ export function beast(l, dead) {
     ${dead ? '' : Array.from({ length: l.teeth }, (_, i) => { const x = 60 + (i - (l.teeth - 1) / 2) * 9; return `<path d="m${x - 4} 85 4 8 4-8Z" fill="#FFF6DC"/>`; }).join('')}</svg>`;
 }
 
+// Bestia mayor: aura, púas y corona. how: undefined | 'g' cae | 'p' se retira herida | 'j' sin marcador
+export function boss(l, how) {
+  const down = how === 'g', ray = Array.from({ length: 12 }, (_, i) => `<path d="M80 88 ${72 + (i % 2) * 2} ${i % 2 ? 8 : -2}h${16 - (i % 2) * 4}Z" transform="rotate(${i * 30} 80 88)"/>`).join('');
+  return `<svg viewBox="0 0 160 170" class="boss ${down ? 'down' : ''}" aria-hidden="true">
+    ${how ? '' : `<g class="aura" fill="#E9A93A" opacity=".38">${ray}</g>`}
+    <ellipse cx="80" cy="160" rx="56" ry="7" fill="#000" opacity=".18"/>
+    ${down ? '' : `<path d="M30 78 4 62l16 28-16 14 24 4ZM130 78l26-16-16 28 16 14-24 4Z" fill="${l.dark}"/>`}
+    <svg x="16" y="34" width="128" height="128" viewBox="0 0 120 120" overflow="visible">${beast(l, down)}</svg>
+    ${down ? '' : '<path d="m54 40-6-28 16 12 16-20 16 20 16-12-6 28q-26-6-52 0Z" fill="#F2BE45" stroke="#8A5C0C" stroke-width="2.5" stroke-linejoin="round"/><circle cx="80" cy="27" r="4.5" fill="#C8354A"/>'}
+    ${how === 'p' ? '<g transform="rotate(-24 112 74)"><rect x="96" y="68" width="32" height="12" rx="6" fill="#F6E3C4" stroke="#B08A5A" stroke-width="1.5"/><path d="M107 71v6M112 71v6M117 71v6" stroke="#B08A5A" stroke-width="2"/></g>' : ''}</svg>`;
+}
+
 export const chest = (open) => `<svg viewBox="0 0 160 140" class="chest ${open ? 'open' : ''}" aria-hidden="true">
   ${open ? '<g class="rays" fill="#FFD76B" opacity=".55"><path d="m80 70-46-62 16-6ZM80 70 72 0h16ZM80 70l30-68 16 6Z"/></g>' : ''}
   <g ${open ? 'transform="translate(0 -20) rotate(-9 24 66)"' : ''}><path d="M22 66V52q0-26 26-26h64q26 0 26 26v14Z" fill="#8F5A2D"/><path d="M40 66V29q3-3 8-3h4v40ZM108 66V26h4q5 0 8 3v37Z" fill="#E9A93A"/></g>

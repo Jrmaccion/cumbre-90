@@ -1,7 +1,7 @@
 import * as L from './logic.js';
 import { scene, placeClimber } from './scene.js';
 import { weightChart, bindChart } from './chart.js';
-import { dragon, beast, chest, cauldron } from './art.js';
+import { dragon, beast, boss, chest, cauldron } from './art.js';
 import { REGIONS, RELICS, SHOP } from './world.js';
 import { METRICS, parseHealth, applyHealth, healthSummary } from './health.js';
 import { SLOTS, slotOf, buildReport, encode, lastSunday, reportDue } from './report.js';
@@ -104,7 +104,7 @@ function commit(msg) {
 // El dragón escupe fuego a la bestia con cada punto ganado.
 function celebrate(won) {
   fx.float(`+${won} XP`);
-  if (sheet.open) { const p = $('.pet', sheet); if (p) fx.embers(p, 40); return; }
+  if (sheet.open) { const p = $('.pet', sheet), f = $('.foe-art', sheet); if (p && f) fx.fire(p, f); else if (p) fx.embers(p, 40); return; }
   const from = $('.pet', app), to = $('.foe-art', app); if (!from) return;
   const seen = (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
   if (to && (seen(from) || seen(to))) fx.fire(from, to); else fx.embers(from);
@@ -136,7 +136,9 @@ const mood = (st) => (st.xp === 0 ? 'sleep' : st.active ? 'happy' : 'ok');
 
 // Lo que dice el dragón: siempre describe o anima, nunca reprocha.
 function speech(m, st, bs) {
-  const sp = S.sportDays[day]?.res, name = S.sport?.name.toLowerCase();
+  const sp = S.sportDays[day]?.res, name = S.sport?.name.toLowerCase(), duel = L.duel(S, day);
+  if (m.stage.index && duel && !S.sportDays[day]?.hurt) return say(sp ? `duel${sp}` : 'duel', day);
+  if (m.stage.index && day === L.today() && new Date().getHours() >= 17 && L.nextMatch(S, L.addDays(day, 1))?.date === L.addDays(day, 1)) return say('eve', day);
   if (m.stage.index && sp) return { g: `¡Victoria! Lo he contado por toda la montaña.`, p: 'Perder también cansa las alas. Mañana, revancha.', j: `Buen rato de ${name}. Ahora toca recuperar.` }[sp];
   if (m.stage.index && !st.active && L.sportOn(S, day)) return `Hoy hay ${name}. ¿Llevamos fruta?`;
   if (m.stage.index === 0) return m.activeDays ? `El huevo se mueve. ${m.stage.left === 1 ? 'Falta 1 día activo' : `Faltan ${m.stage.left} días activos`} para que nazca.` : 'El huevo está templado. Tres días activos lo harán eclosionar.';
@@ -175,7 +177,7 @@ function viewToday(m, now) {
       ${S.healthOn ? `<button class="btn quiet wide" data-act="health" data-k="health">${icon('heart')}Traer de Salud</button>` : ''}
     </section>
     <section><div class="row"><h2>Comidas</h2><span class="muted num">${tot.n ? `${fmt.num(tot.kcal)}${nut ? ` de unas ${fmt.num(nut.kcal)}` : ''} kcal` : ''}</span></div>
-      ${viewSport()}
+      ${viewSport()}${isToday ? viewNext(now) : ''}
       ${viewMenu(plan, isToday)}
       <div class="two"><label class="btn quiet filebtn">${icon('camera')}Foto<input type="file" accept="image/*" data-ch="photo" data-k="photo"></label><button class="btn quiet" data-act="meal">${icon('pen')}Sin foto</button></div>
       ${meals.length ? `<div class="list">${meals.map((x) => `<button class="item" data-act="mealinfo" data-id="${x.id}"><span class="grow"><b>${esc(x.name)}</b><span class="muted small num">${slotOf(x, day) >= 0 ? `${SLOTS[slotOf(x, day)]}: ` : ''}${x.protein ? `${x.protein} g de proteína` : 'proteína sin estimar'}${x.veg ? `, ${x.veg} de fruta o verdura` : ''}</span></span><span class="mealend"><b class="num">${fmt.num(x.kcal)} kcal</b>${flameRow(x)}</span></button>`).join('')}</div>` : plan.length ? '' : '<p class="muted small">Haz una foto al plato o a la etiqueta del envase. Las misiones de proteína y de fruta y verdura se rellenan solas.</p>'}
@@ -298,7 +300,7 @@ function viewSettings() {
     <section><h2>Planes para momentos difíciles</h2><p class="muted small">Decide ahora qué harás después. Los verás al pulsar «Tengo un antojo».</p>
       ${S.plans.length ? `<div class="list">${S.plans.map((p, i) => `<div class="item"><span class="grow"><b>Si ${esc(p.if)}</b><span class="muted">entonces ${esc(p.then)}</span></span><button class="close" data-act="delplan" data-n="${i}" aria-label="Borrar plan">${icon('x')}</button></div>`).join('')}</div>` : ''}
       <button class="btn quiet" data-act="plans">Ver planes sugeridos</button><button class="btn quiet" data-act="newplan">Escribir el mío</button></section>
-    <section><h2>Tu deporte</h2><p class="muted small">${S.sport ? `${esc(S.sport.name)}, ${S.sport.week.length} ${S.sport.week.length === 1 ? 'día fijo' : 'días fijos'} por semana.` : 'Dile a Cumbre qué días juegas o entrenas y te propondrá qué comer antes y después.'}</p><button class="btn quiet" data-act="sport">${S.sport ? 'Cambiar' : 'Añadir mi deporte'}</button></section>
+    <section><h2>Tu deporte</h2><p class="muted small">${S.sport ? `${esc(S.sport.name)}, ${S.sport.week.length} ${S.sport.week.length === 1 ? 'día fijo' : 'días fijos'} por semana.` : 'Dile a Cumbre qué días juegas o entrenas y te propondrá qué comer antes y después.'}</p><button class="btn quiet" data-act="sport">${S.sport ? 'Cambiar' : 'Añadir mi deporte'}</button>${S.sport ? '<button class="btn quiet" data-act="league">Calendario de liga</button>' : ''}</section>
     <section><h2>Sobre ti</h2><p class="muted small">Altura, edad, sexo y actividad, para calcular tu gasto.</p><button class="btn quiet" data-act="profile">Revisar</button></section>
     <section><h2>Objetivo</h2><button class="btn quiet" data-act="goal">Cambiar peso o fecha</button></section>
     <section><h2>Tus datos</h2><p class="muted small">Se guardan solo en este dispositivo. ${S.lastBackup ? `Última copia: ${fmt.long(S.lastBackup)}.` : 'Aún no has hecho ninguna copia.'}</p>
@@ -722,18 +724,70 @@ const FUEL = {
 };
 const activities = (v) => [[1.2, 'Casi siempre sentado'], [1.375, 'Algo de movimiento'], [1.55, 'Deporte 3 a 6 días por semana']].map(([k, t]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${t}</option>`).join('');
 function viewSport() {
-  if (!S.sport || day < S.sport.since) return '';
+  if (!S.sport || (day < S.sport.since && !L.matchOn(S, day))) return '';
+  const duel = L.duel(S, day);
   const name = esc(S.sport.name.toLowerCase()), res = S.sportDays[day]?.res, all = S.meals[day] || [], extra = L.sportExtra(S, day);
-  if (S.sportDays[day]?.hurt) return `<div class="card pot"><h3>Día de recuperar</h3><p>Descansar cumple hoy la misión de moverte. Si el dolor es fuerte, hay hinchazón o dura más de unos días, que lo vea un profesional.</p><button class="link" data-act="sportundo">Deshacer</button></div>`;
+  if (S.sportDays[day]?.hurt) return `<div class="card pot"><h3>Día de recuperar</h3><p>Descansar cumple hoy la misión de moverte. Si el dolor es fuerte, hay hinchazón o dura más de unos días, que lo vea un profesional.</p>${duel ? `<p>${esc(duel.beast.name)} te espera. Si el partido se aplaza, cambia la fecha.</p><button class="btn quiet" data-act="match" data-id="${duel.id}">Cambiar la fecha</button>` : ''}<button class="link" data-act="sportundo">Deshacer</button></div>`;
   if (!L.sportOn(S, day)) return `<button class="btn quiet wide" data-act="sporton" data-k="sport">${icon('bolt')}Hoy hay ${name}</button>`;
   const row = (k, t) => { const m = all.find((x) => x.sp === k); return `<div class="fuel"><h4>${t}</h4>${m ? `<button class="fed" data-act="mealinfo" data-id="${m.id}">${icon('check')}${esc(m.name)}</button>` : `<div class="chips">${FUEL[k].map((x, i) => `<button data-act="fuel" data-id="${k}" data-n="${i}">${x[0]}</button>`).join('')}</div>`}</div>`; };
-  return `<div class="card pot"><div class="row"><h3>${day === L.today() ? 'Hoy hay' : 'Hubo'} ${name}</h3>${extra ? `<span class="muted num">+${fmt.num(extra)} kcal</span>` : ''}</div>
-    ${row('a', '1 o 2 horas antes')}${row('d', 'Después')}
-    ${res ? `<div class="row"><span>${{ g: 'Partido ganado', p: 'Partido perdido', j: 'Jugado' }[res]}</span><button class="link" data-act="sportundo">Deshacer</button></div>` : `<div class="three">${[['g', 'Ganado'], ['p', 'Perdido'], ['j', 'Jugado']].map(([k, t]) => `<button class="btn quiet" data-act="played" data-id="${k}" data-k="pl-${k}">${t}</button>`).join('')}</div><div class="two"><button class="link" data-act="sportoff">Hoy no juego</button><button class="link" data-act="hurt">Tengo molestias</button></div>`}</div>`;
+  const kc = extra ? `<span class="muted num">+${fmt.num(extra)} kcal</span>` : '';
+  return `<div class="card pot ${duel ? 'arena' : ''}">${duel ? duelHead(duel, kc) : `<div class="row"><h3>${day === L.today() ? 'Hoy hay' : 'Hubo'} ${name}</h3>${kc}</div>`}
+    ${row('a', duel?.time ? `Antes, entre las ${clock(duel.time, -120)} y las ${clock(duel.time, -60)}` : '1 o 2 horas antes')}${row('d', 'Después')}
+    ${res ? `<div class="row"><span>${{ g: 'Partido ganado', p: 'Partido perdido', j: 'Jugado' }[res]}</span><button class="link" data-act="sportundo">Deshacer</button></div>` : `<div class="three">${[['g', 'Ganado'], ['p', 'Perdido'], ['j', 'Jugado']].map(([k, t]) => `<button class="btn quiet" data-act="played" data-id="${k}" data-k="pl-${k}">${t}</button>`).join('')}</div><div class="two">${duel ? `<button class="link" data-act="match" data-id="${duel.id}">Se aplaza</button>` : '<button class="link" data-act="sportoff">Hoy no juego</button>'}<button class="link" data-act="hurt">Tengo molestias</button></div>`}</div>`;
+}
+// ---------- combates de liga ----------
+const clock = (t, add) => { const [h, m] = t.split(':').map(Number), x = (h * 60 + m + add + 1440) % 1440; return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
+const RES = { g: 'Ganado', p: 'Perdido', j: 'Jugado' };
+const rivalText = (g) => [g.time && clock(g.time, 0), g.rival && `contra ${esc(g.rival)}`].filter(Boolean).join(', ');
+function duelHead(d, kc) {
+  const end = d.res && { g: 'Ha caído', p: 'Escapó con 1 de vida', j: 'Combate librado' }[d.res];
+  return `<div class="row"><span class="small">Combate de liga</span>${kc}</div>
+    <div class="foe"><div class="foe-art">${boss(d.beast.look, d.res)}</div><div class="foe-txt"><h3>${esc(d.beast.name)}</h3><p class="small">${rivalText(d) || esc(d.beast.line)}</p>
+      <div class="bar hp" role="img" aria-label="Vida: ${d.hp} de 100"><i style="width:${d.hp}%"></i></div><span class="small muted num">${end || `${d.hp} / 100 de vida`}</span></div></div>
+    ${d.res ? '' : `<div class="fuel"><h4>Golpes de preparación: 20 cada uno</h4><ul class="prep">${d.prep.map((x) => `<li class="${x.got ? 'on' : ''}">${x.id === 'sleep' ? `<button data-act="bosssleep" data-k="bosssleep" aria-pressed="${x.got}">${icon('check')}${x.name}</button>` : `<span>${icon('check')}${x.name}${x.got ? '<span class="sr">: hecho</span>' : ''}</span>`}</li>`).join('')}</ul></div>`}`;
+}
+function viewNext(now) {
+  const g = L.nextMatch(S, L.addDays(now, 1)); if (!g || L.matchOn(S, now)) return '';
+  const n = L.diffDays(now, g.date); if (n > 7) return '';
+  return `<button class="card foe nextduel" data-act="match" data-id="${g.id}" data-k="next-duel"><span class="foe-art">${boss(L.BOSSES[g.boss].look)}</span><span class="foe-txt"><b>${n === 1 ? 'Combate mañana' : `Combate en ${n} días`}</b><span>${esc(L.BOSSES[g.boss].name)}</span><span class="small muted">${esc(fmt.week(g.date))}${rivalText(g) ? `, ${rivalText(g)}` : ''}</span></span></button>`;
+}
+function leagueSheet() {
+  if (!S.sport) return sportSheet();
+  const now = L.today(), left = S.league.filter((g) => !L.matchResult(S, g)), done = S.league.filter((g) => L.matchResult(S, g)).reverse();
+  const row = (g) => `<button class="item slim" data-act="match" data-id="${g.id}"><span class="mini">${boss(L.BOSSES[g.boss].look, L.matchResult(S, g))}</span><span class="grow"><b>${esc(fmt.week(g.date))}</b><span class="muted small">${rivalText(g) || esc(L.BOSSES[g.boss].name)}</span></span><span class="muted small">${L.matchResult(S, g) ? RES[L.matchResult(S, g)] : g.date < now ? 'Sin resultado' : ''}</span></button>`;
+  open('Calendario de liga', `<p>Cada partido invoca a una bestia mayor. Ganes o pierdas, jugarlo da ${L.XP.boss} XP, ${L.COINS.boss} monedas y un trofeo.</p>
+    ${left.length ? `<div class="list">${left.map(row).join('')}</div>` : ''}
+    <button class="btn wide" data-act="match">Añadir partido</button>
+    ${done.length ? `<h3>Jugados</h3><div class="list">${done.map(row).join('')}</div>` : ''}`);
+}
+let matchId = null;
+function matchSheet(id, date) {
+  const g = S.league.find((x) => x.id === id), res = g && L.matchResult(S, g); matchId = g?.id || null;
+  open(g ? 'Partido de liga' : 'Partido nuevo', `<form class="form" id="match" novalidate>${g ? `<div class="party"><div class="foe-art big">${boss(L.BOSSES[g.boss].look, res)}</div><h3>${esc(L.BOSSES[g.boss].name)}</h3><p class="muted">${esc(L.BOSSES[g.boss].line)}</p></div>` : ''}
+    ${res ? `<p>${esc(fmt.week(g.date))}: ${RES[res].toLowerCase()}. Para cambiar el resultado, ve a ese día en Hoy.</p>` : ''}
+    <div class="two" ${res ? 'hidden' : ''}><label class="f">Día<input type="date" name="d" value="${g?.date || date || L.today()}" min="${S.start}"></label><label class="f">Hora (opcional)<input type="time" name="t" value="${g?.time || ''}"></label></div>
+    <label class="f">Rival (opcional)<input name="r" maxlength="40" autocomplete="off" value="${esc(g?.rival || '')}" placeholder="Los Imparables"></label>
+    <p class="err" role="alert"></p><button class="btn wide">Guardar</button>${g ? '<button type="button" class="btn danger" data-act="matchdel">Quitar partido</button>' : ''}<button type="button" class="btn quiet" data-act="league">Ver el calendario</button></form>`);
+}
+// El desenlace: el dragón ataca y la bestia cae o se retira. Con menos movimiento, se ve directamente el final.
+function duelSheet(d) {
+  const m = L.summary(S, L.today()), still = matchMedia('(prefers-reduced-motion: reduce)').matches, how = d.res;
+  open(how === 'g' ? 'Bestia derrotada' : how === 'p' ? 'La bestia se retira' : 'Combate librado', `<div class="form party"><div class="vs"><div class="pet">${art(m, 'happy')}</div><div class="foe-art">${boss(d.beast.look, still ? how : undefined)}</div></div>
+    <h3>${esc(d.beast.name)}</h3><p>${{ g: 'Cae con estrépito y te deja la pista libre.', p: 'Se marcha cojeando, con 1 de vida. Has peleado hasta el final.', j: 'El polvo se posa. Seguís los dos en pie.' }[how]}</p>
+    <p class="muted">Trofeo: ${esc(d.beast.trophy)}. +${L.XP.boss} XP y ${L.COINS.boss} monedas</p><p class="small muted">Ahora toca recuperar: bebe agua y come de verdad.</p><button class="btn wide" data-act="close">Recoger el trofeo</button></div>`);
+  if (still) return;
+  const el = $('.vs .foe-art', sheet);
+  setTimeout(() => { if (el.isConnected) { el.innerHTML = boss(d.beast.look, how); fx.confetti(); } }, 1250);
+}
+function trophyRow() {
+  const all = L.trophies(S).reverse(); if (!all.length) return '';
+  return `<div class="trophies">${all.map((g) => `<button data-act="match" data-id="${g.id}"><span>${boss(g.beast.look, g.res)}</span><b>${esc(g.beast.trophy)}</b><span class="small muted">${esc(fmt.short(g.date))}, ${RES[g.res].toLowerCase()}</span></button>`).join('')}</div>`;
 }
 function viewLeague() {
-  const x = L.sportSummary(S); if (!S.sport || !x.played) return '';
-  return `<section><h2>Tu ${esc(S.sport.name.toLowerCase())}</h2><div class="stats"><div><b class="num">${x.played}</b><span>${x.played === 1 ? 'día jugado' : 'días jugados'}</span></div>${x.won + x.lost ? `<div><b class="num">${x.won} de ${x.won + x.lost}</b><span>partidos ganados</span></div>` : ''}</div></section>`;
+  const x = L.sportSummary(S); if (!S.sport) return '';
+  const league = `${trophyRow()}<button class="btn quiet" data-act="league">Calendario de liga</button>`;
+  if (!x.played) return S.league.length ? `<section><h2>Tu ${esc(S.sport.name.toLowerCase())}</h2>${league}</section>` : '';
+  return `<section><h2>Tu ${esc(S.sport.name.toLowerCase())}</h2><div class="stats"><div><b class="num">${x.played}</b><span>${x.played === 1 ? 'día jugado' : 'días jugados'}</span></div>${x.won + x.lost ? `<div><b class="num">${x.won} de ${x.won + x.lost}</b><span>partidos ganados</span></div>` : ''}</div>${league}</section>`;
 }
 function sportSheet() {
   const x = S.sport || { name: 'Pádel', kcal: 300, week: [] };
@@ -858,7 +912,14 @@ const act = {
   swap: (b) => { pot.id = b.dataset.id; pot.off = firstOff(potDish()); $('.sheet').scrollTop = 0; dishSheet(); },
   sport: sportSheet, profile: profileSheet, sportdel: () => { L.setSport(S, null); close(); commit('Deporte quitado'); },
   sporton: () => { L.setSportDay(S, day, true); commit(); }, sportoff: () => { L.setSportDay(S, day, false); commit(); },
-  played: (b) => { L.playSport(S, day, b.dataset.id); commit({ g: '¡Partido ganado!', p: 'Partido jugado', j: 'Partido jugado' }[b.dataset.id]); }, sportundo: () => { L.undoSport(S, day); commit(); },
+  league: leagueSheet, match: (b) => matchSheet(b.dataset.id),
+  matchdel: () => { if (!confirm('¿Quitar este partido del calendario?')) return; L.deleteMatch(S, matchId); close(); commit('Partido quitado'); },
+  bosssleep: () => { L.setHabit(S, day, 'sleep', S.days[day]?.h.sleep?.[0] ? 0 : 1); commit(); },
+  played: (b) => {
+    L.playSport(S, day, b.dataset.id); const d = L.duel(S, day);
+    if (d) { commit(); if (sheet.open) sheet.addEventListener('close', () => setTimeout(() => duelSheet(d), 60), { once: true }); else duelSheet(d); return; }
+    commit({ g: '¡Partido ganado!', p: 'Partido jugado', j: 'Partido jugado' }[b.dataset.id]);
+  }, sportundo: () => { L.undoSport(S, day); commit(); },
   fuel: (b) => { const [name, kcal, protein, veg] = FUEL[b.dataset.id][+b.dataset.n]; L.addMeal(S, day, { name, kcal, protein, veg }).sp = b.dataset.id; commit(`${name}: ${fmt.num(kcal)} kcal`); },
   dice: rollDice, hungry: hungrySheet, cook: cookSheet, alerts: alertsSheet, plans: plansSheet,
   questdone: () => { L.addQuest(S, day, QUESTS[quest][0]); quest = null; close(); commit('Aventura completada'); setTimeout(fx.confetti, 200); },
@@ -963,6 +1024,13 @@ const submit = {
       return ['BEGIN:VEVENT', `UID:cumbre-${id}-${Date.now()}@cumbre`, `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g, '')}`, `DTSTART:${pad(d)}T${f[`t-${id}`].value.replace(':', '')}00`, 'DURATION:PT5M', `RRULE:FREQ=WEEKLY;BYDAY=${by}`, `SUMMARY:${text}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${text}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT'];
     });
     try { await shareFile(new File([['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Cumbre//ES', ...ev, 'END:VCALENDAR', ''].join('\r\n')], 'cumbre-avisos.ics', { type: 'text/calendar' })); close(); } catch (e) { if (e.name !== 'AbortError') $('.err', f).textContent = 'No se han podido crear los avisos.'; }
+  },
+  match: (f) => {
+    const date = f.d.value, time = f.t.value, fresh = !matchId;
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < S.start || L.diffDays(L.today(), date) > 730) return void ($('.err', f).textContent = 'Elige un día desde que empezaste y hasta dentro de dos años.');
+    const g = L.saveMatch(S, { id: matchId, date, time: /^\d\d:\d\d$/.test(time) ? time : '', rival: f.r.value.trim() });
+    if (!g) return void ($('.err', f).textContent = 'Ese día ya hay un partido.');
+    close(); commit(fresh ? `${L.BOSSES[g.boss].name} ha aceptado el duelo` : 'Partido guardado'); if (!sheet.open) leagueSheet();
   },
   sport: (f) => {
     const name = f.n.value.trim(), kcal = parseInt(f.k.value || '0', 10), week = [...f.querySelectorAll('[name=d]:checked')].map((x) => +x.value);

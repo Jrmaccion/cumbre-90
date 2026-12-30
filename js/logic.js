@@ -1,11 +1,12 @@
 // Reglas del juego y cálculos. Sin DOM: todo son funciones puras sobre `state`,
 // así que corregir o borrar un registro recalcula XP, rachas y logros solo.
 
-import { BEASTS, RELICS, STAGES, SHOP } from './world.js';
+import { BEASTS, BOSSES, RELICS, STAGES, SHOP } from './world.js';
 import { cleanMenu, dishTotals, firstOff, menuHabits, menuTargets, modeFor, omitted } from './menu.js';
 
-export const XP = { weigh: 10, habit: 10, meal: 10, perfect: 20, craving: 15, menu: 20, quest: 15, beast: 100, camp: 150 };
-export const COINS = { beast: 60, camp: 100, reto: 30 };
+export { BOSSES };
+export const XP = { weigh: 10, habit: 10, meal: 10, perfect: 20, craving: 15, menu: 20, quest: 15, beast: 100, boss: 50, camp: 150 };
+export const COINS = { beast: 60, camp: 100, reto: 30, boss: 50 };
 export const MAX_QUESTS_XP = 2; // aventuras con puntos al día
 export const MAX_OUT = 3;       // comidas fuera por semana que no rompen el caldero
 export const MAX_CRAVINGS_XP = 3;
@@ -55,7 +56,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
     v: 1, start, startWeight, goalWeight, goalDate, profile,
     habits: structuredClone(habits),
     weights: { [start]: startWeight },
-    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, report: newReport(), menu: null, menuDays: {}, picks: {}, pantry: [], sport: null, sportDays: {}, quests: {}, likes: {}, weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
+    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, report: newReport(), menu: null, menuDays: {}, picks: {}, pantry: [], sport: null, sportDays: {}, league: [], quests: {}, likes: {}, weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
     rewards: {}, plans: [], seen: [], lastBackup: null,
   };
 }
@@ -64,7 +65,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
 export function upgrade(s) {
   if (!s || typeof s !== 'object') return s;
   s.health ??= {}; s.healthOn ??= false; s.report ??= newReport();
-  s.menu = s.menu ? cleanMenu(s.menu) : null; s.menuDays ??= {}; s.picks ??= {}; s.pantry ??= []; s.sport ??= null; s.sportDays ??= {}; s.quests ??= {}; s.likes ??= {};
+  s.menu = s.menu ? cleanMenu(s.menu) : null; s.menuDays ??= {}; s.picks ??= {}; s.pantry ??= []; s.sport ??= null; s.sportDays ??= {}; s.league ??= []; s.quests ??= {}; s.likes ??= {};
   s.meals ??= {}; s.chests ??= {}; s.owned ??= []; s.equip ??= { color: 'ember', hat: null }; s.dragon ??= '';
   for (const w of Object.keys(s.weekly || {})) if (typeof s.weekly[w] !== 'object') delete s.weekly[w];
   return s;
@@ -84,6 +85,8 @@ export function isValidState(s) {
     && (s.menu === null || obj(s.menu)) && Array.isArray(s.pantry) && obj(s.picks) && Object.entries(s.picks).every(([d, x]) => date(d) && obj(x) && Object.values(x).every((v) => typeof v === 'string')) && obj(s.menuDays) && Object.entries(s.menuDays).every(([d, n]) => date(d) && num(n))
     && (s.sport === null || (obj(s.sport) && typeof s.sport.name === 'string' && num(s.sport.kcal) && Array.isArray(s.sport.week) && s.sport.week.every(num) && date(s.sport.since)))
     && obj(s.sportDays) && Object.entries(s.sportDays).every(([d, x]) => date(d) && obj(x))
+    && Array.isArray(s.league) && s.league.every((g) => obj(g) && /^[\w-]+$/.test(g.id) && date(g.date) && typeof g.rival === 'string' && /^(\d\d:\d\d)?$/.test(g.time) && Number.isInteger(g.boss) && !!BOSSES[g.boss])
+    && new Set(s.league.map((g) => g.date)).size === s.league.length
     && obj(s.likes) && Object.values(s.likes).every(num) && obj(s.quests) && Object.entries(s.quests).every(([d, a]) => date(d) && Array.isArray(a) && a.every((x) => typeof x === 'string'))
     && obj(s.health) && Object.entries(s.health).every(([d, x]) => date(d) && obj(x) && Object.values(x).every(num))
     && obj(s.meals) && Object.entries(s.meals).every(([d, a]) => date(d) && Array.isArray(a) && a.every((m) => obj(m)
@@ -330,8 +333,8 @@ export function checkPlan({ start, startWeight, goalWeight, goalDate, height, ag
 // sportDays[fecha]: { on: juego o no ese día, res: 'g' ganado | 'p' perdido | 'j' jugado, mv: la misión la marcó el partido }
 export function setSport(s, sport, date) { s.sport = sport && { ...sport, since: s.sport?.since ?? date }; }
 export function sportOn(s, date) {
-  if (!s.sport || date < s.sport.since) return false;
-  const x = s.sportDays[date]; return !!x?.res || (x?.on ?? s.sport.week.includes((new Date(utc(date)).getUTCDay() + 6) % 7));
+  const m = matchOn(s, date); if (!m && (!s.sport || date < s.sport.since)) return false;
+  const x = s.sportDays[date]; return !!x?.res || (x?.on ?? !!m) || (x?.on == null && s.sport.week.includes((new Date(utc(date)).getUTCDay() + 6) % 7));
 }
 export function setSportDay(s, date, on) { undoSport(s, date); s.sportDays[date] = { on }; }
 // Ganar o perder vale lo mismo: cuenta haber jugado, y rellena la misión de moverse.
@@ -349,6 +352,37 @@ export function restDay(s, date) {
   setSportDay(s, date, false); const x = s.sportDays[date]; x.hurt = 1;
   if (s.habits.some((h) => h.id === 'move' && h.on) && !s.days[date]?.h.move) { setHabit(s, date, 'move', 1); x.mv = 1; }
 }
+// ---------- liga: cada enfrentamiento es un combate contra una bestia mayor ----------
+// league: [{ id, date, time: 'HH:MM' o '', rival, boss }], por fecha. El resultado vive en sportDays.
+export const matchOn = (s, date) => (s.sport && s.league.find((g) => g.date === date)) || null;
+export const matchResult = (s, g) => s.sportDays[g.date]?.res || null;
+export const nextMatch = (s, now) => (s.sport && s.league.find((g) => g.date >= now && !matchResult(s, g))) || null;
+// Crea o cambia un enfrentamiento. Devuelve null si ese día ya hay otro.
+export function saveMatch(s, { id, date, time = '', rival = '' }) {
+  if (s.league.some((g) => g.date === date && g.id !== id)) return null;
+  let g = s.league.find((x) => x.id === id);
+  if (!g) { // bestias en orden, sin repetir hasta agotarlas
+    const used = BOSSES.map((_, i) => s.league.filter((x) => x.boss === i).length);
+    g = { id: `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, boss: used.indexOf(Math.min(...used)) }; s.league.push(g);
+  }
+  if (g.date !== date && s.sportDays[date] && !s.sportDays[date].res) setSportDay(s, date, true);
+  Object.assign(g, { date, time, rival }); s.league.sort((a, b) => (a.date < b.date ? -1 : 1)); return g;
+}
+export function deleteMatch(s, id) { s.league = s.league.filter((g) => g.id !== id); }
+// Prepararse golpea antes de empezar: dormir, comer y merendar quitan 20 de vida cada uno. Jugar hace el resto.
+export function duel(s, date) {
+  const g = matchOn(s, date); if (!g) return null;
+  const all = s.meals[date] || [], res = matchResult(s, g), early = !!g.time && g.time < '14:00';
+  const prep = [
+    ...(s.habits.some((h) => h.id === 'sleep' && h.on) ? [{ id: 'sleep', name: 'Dormir 7 horas', got: !!s.days[date]?.h.sleep?.[0] }] : []),
+    { id: 'eat', name: early ? 'Desayunar' : 'Comer bien', got: all.some((m) => !m.sp && slotOf(m, date) >= 0 && slotOf(m, date) <= (early ? 1 : 2)) },
+    { id: 'snack', name: 'Comer algo antes', got: all.some((m) => m.sp === 'a') },
+  ];
+  const hp = res === 'p' ? 1 : res ? 0 : 100 - 20 * prep.filter((x) => x.got).length;
+  return { ...g, res, prep, hp, beast: BOSSES[g.boss] };
+}
+export const trophies = (s) => s.league.map((g) => ({ ...g, res: matchResult(s, g), beast: BOSSES[g.boss] })).filter((g) => g.res);
+
 export const sportExtra = (s, date) => (s.menu && modeOf(s, date) && sportOn(s, date) ? s.sport.kcal : 0);
 export function sportSummary(s) {
   const r = Object.values(s.sportDays).map((x) => x.res).filter(Boolean); return { played: r.length, won: r.filter((x) => x === 'g').length, lost: r.filter((x) => x === 'p').length };
@@ -475,9 +509,10 @@ export function summary(s, now) {
   }
   const beasts = Object.keys(s.weekly).filter((w) => beastState(s, +w)?.dead).length;
   const reached = cs.filter((c) => c.date).length;
-  xp += beasts * XP.beast + reached * XP.camp;
+  const bosses = trophies(s).length;
+  xp += beasts * XP.beast + reached * XP.camp + bosses * XP.boss;
   let retos = 0; for (let w = 0; w <= weekIndex(s, now); w++) retos += weekGoals(s, w).filter((g) => g.got).length;
-  const coins = retos * COINS.reto + Object.values(s.chests).reduce((a, c) => a + c.coins, 0) + beasts * COINS.beast + reached * COINS.camp
+  const coins = retos * COINS.reto + bosses * COINS.boss + Object.values(s.chests).reduce((a, c) => a + c.coins, 0) + beasts * COINS.beast + reached * COINS.camp
     - s.owned.reduce((a, id) => a + (SHOP.find((x) => x.id === id)?.cost || 0), 0);
   const stage = dragonStage(activeDays);
   const lv = levelOf(xp);
@@ -494,6 +529,8 @@ export function summary(s, now) {
     B('perfect10', 'Diez de diez', '10 días perfectos', perfect, 10),
     B('crave10', 'Mente fría', 'Supera 10 antojos', cravings, 10),
     B('beast5', 'Cazabestias', 'Derrota a 5 bestias', beasts, 5),
+    B('boss1', 'Primer duelo', 'Juega un partido de liga', bosses, 1),
+    B('boss10', 'Leyenda de la liga', 'Juega 10 partidos de liga', bosses, 10),
     B('hatch', 'Ha nacido', 'Haz eclosionar tu huevo', activeDays, 3),
     B('meals50', 'Cronista del banquete', 'Apunta 50 comidas', meals, 50),
     B('steps100', 'Travesía', '100.000 pasos en total', steps, 1e5),

@@ -24,6 +24,18 @@ export const BEASTS = [
   { id: 'doubt', name: 'Espectro de la Duda', weak: 'weigh', hint: 'Mirar la báscula sin miedo lo desvanece', look: { body: '#4E8F8A', dark: '#2F6662', horns: 0, eyes: 2, big: 1, teeth: 0, shape: 'slime' } },
 ];
 
+// Bestias mayores: una por enfrentamiento de liga.
+export const BOSSES = [
+  { name: 'Minotauro de la Volea', trophy: 'Cuerno', line: 'Embiste cada bola. Frenar, no sabe.', look: { body: '#9A5B3C', dark: '#6B3A24', horns: 2, ears: 1, eyes: 2, teeth: 2, shape: 'rock' } },
+  { name: 'Hidra del Globo', trophy: 'Escama', line: 'Tres cabezas y todas miran al cielo.', look: { body: '#3F8F6B', dark: '#256048', horns: 0, eyes: 3, teeth: 4, shape: 'slime' } },
+  { name: 'Cíclope del Remate', trophy: 'Monóculo', line: 'Pega fortísimo. Calcula distancias regular.', look: { body: '#6E7FB8', dark: '#475489', horns: 2, eyes: 1, teeth: 3, shape: 'blob' } },
+  { name: 'Coloso de Cristal', trophy: 'Esquirla', line: 'Todo le rebota. Las críticas, también.', look: { body: '#7FB4C4', dark: '#4C8293', horns: 0, eyes: 2, big: 1, teeth: 2, shape: 'rock' } },
+  { name: 'Quimera de la Bandeja', trophy: 'Garra', line: 'Mitad león, mitad cabra, mitad camarera.', look: { body: '#C98A3A', dark: '#8E5B1D', horns: 2, ears: 1, eyes: 2, teeth: 4, shape: 'blob' } },
+  { name: 'Basilisco de la Red', trophy: 'Colmillo', line: 'Si le miras a los ojos, fallas la fácil.', look: { body: '#7D9A3C', dark: '#546B22', horns: 0, eyes: 2, big: 1, teeth: 4, shape: 'slime' } },
+  { name: 'Tormenta del Contrapared', trophy: 'Rayo', line: 'Nadie sabe por dónde sale. Ella tampoco.', look: { body: '#7A6BA8', dark: '#4F4379', horns: 2, eyes: 3, teeth: 0, shape: 'cloud' } },
+  { name: 'Señor del Punto de Oro', trophy: 'Corona', line: 'Llega tarde, pero siempre al momento importante.', look: { body: '#A83A4B', dark: '#74202F', horns: 2, eyes: 2, teeth: 4, shape: 'rock' } },
+];
+
 export const RELICS = [
   ['boots', 'Botas del Primer Paso', 'Gastadas por delante, como debe ser.', 'boot'],
   ['lamp', 'Farol de Medianoche', 'Alumbra solo el siguiente paso. Basta.', 'flame'],
