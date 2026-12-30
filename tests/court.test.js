@@ -47,6 +47,16 @@ test('siempre hay tiempo para reaccionar y para el cristal', () => {
 });
 test('el ritmo decide el golpe, y el especial pide cristal y carga', () => {
   const at = (when, wall, charge = 0) => { const g = D.newDuel({ rnd: () => 0.5 }); while (!g.shot) D.step(g, 1 / 240); g.charge = charge; const s = g.shot, to = (wall ? s.b : s.a) + when; while (g.shot === s && s.t < to) D.step(g, 1 / 240); return [D.swing(g, 1)[0], g]; };
-  assert.equal(at(0)[0].q, 2); assert.equal(at(-0.1)[0].q, 1); assert.equal(at(-0.18)[0].q, 0); assert.equal(at(-0.3)[0].k, 'whiff'); assert.equal(at(-0.6)[0], undefined);
+  assert.equal(at(0)[0].q, 2); assert.equal(at(-0.1)[0].q, 1); assert.equal(at(-0.17)[0].q, 0); assert.equal(at(-0.3)[0].k, 'early'); assert.equal(at(-0.6)[0], undefined);
   assert.equal(at(0)[1].charge, 1); assert.equal(at(0, true)[0].k, 'hit'); const [e, g] = at(0, true, 2); assert.equal(e.k, 'power'); assert.equal(g.charge, 0); assert.equal(g.glass, 1); assert.equal(at(0, false, 2)[0].k, 'hit');
+});
+test('un gesto con prisa sale flojo una vez; dos seguidas, no', () => {
+  const g = D.newDuel({ rnd: () => 0.5 }), wait = () => { while (!g.shot) D.step(g, 1 / 240); while (g.shot.t < g.shot.a - 0.3) D.step(g, 1 / 240); }; wait(); assert.equal(D.swing(g, 0)[0].k, 'early'); let e; while (!e) e = D.step(g, 1 / 240).find((x) => x.k === 'hit'); assert.equal(e.q, 0);
+  g.foe.reach = 9; wait(); assert.equal(D.swing(g, 0)[0].k, 'whiff');
+});
+test('el gesto corrige la bola solo justo después del golpe', () => {
+  const g = D.newDuel({ rnd: () => 0.5 }); while (!g.shot || g.shot.t < g.shot.a) D.step(g, 1 / 240); D.swing(g, 0); const v = g.ball.vx; D.step(g, 0.05); D.bend(g, 1); assert.ok(g.ball.vx > v + 0.5); const w = g.ball.vx; D.step(g, 0.2); D.bend(g, -1); assert.ok(Math.abs(g.ball.vx - w) < 0.2);
+});
+test('la práctica enseña dos golpes, el especial y el por tres, en ese orden', () => {
+  for (const { id } of D.RIVALS) for (const p of D.POWERS) { const g = D.newDuel({ rival: id, power: p.id, school: true }), got = []; let n = 0; while (!got.includes('out') && n++ < 9000) { for (const e of D.step(g, 1 / 240)) got.push(e.k); const c = D.next(g); if (c && g.shot.t >= c.at - 0.005) for (const e of D.swing(g, 0)) got.push(e.k); } assert.deepEqual(got.filter((k) => ['hit', 'power', 'out', 'whiff'].includes(k)), ['hit', 'hit', 'power', 'out'], id + p.id); assert.equal(g.state, 'wait'); assert.equal(g.push, 0); }
 });
