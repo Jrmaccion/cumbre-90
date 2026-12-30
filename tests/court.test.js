@@ -32,7 +32,7 @@ test('lo que comes prepara los golpes, hoy y ayer', () => {
 function duel(rival, power, seed, err = 0.04, bot = true) {
   let r = seed; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, g = D.newDuel({ rival, power, rnd }), seen = new Set(); let n = 0, last = null, when = 0;
   while (g.state !== 'over' && n++ < 60 * 500) {
-    const s = g.shot, ev = []; if (bot && s && s !== last) { last = s; when = (s.a == null || s.b != null && g.charge >= D.CHARGE ? s.b : s.a) + (rnd() * 2 - 1) * err; } if (bot && s && s.t >= when) { when = 99; ev.push(...D.swing(g, g.foe.x > 0 ? -1 : 1)); }
+    const s = g.shot, ev = []; if (bot && s && s !== last) { last = s; when = (s.a ?? s.b) + (rnd() * 2 - 1) * err; } if (bot && s && s.t >= when) { when = 99; ev.push(...D.swing(g, g.foe.x > 0 ? -1 : 1)); }
     ev.push(...D.step(g, 1 / 60)); for (const e of ev) { seen.add(e.k); if (e.kind) seen.add(e.kind); } const b = g.ball; if (!b.out) assert.ok(Math.abs(b.x) <= 1 && b.z >= 0 && b.z <= 1 && b.y >= 0 && b.y < 2, `${rival} ${power}: ${b.x},${b.y},${b.z}`); assert.ok(Math.abs(g.push) <= D.GOAL && Math.abs(g.me.x) < 1.3 && Math.abs(g.foe.x) < 1.6);
   }
   assert.equal(g.state, 'over', `${rival} ${power} no acaba`); return { g, seen };
@@ -45,10 +45,10 @@ test('sin jugar se pierde, y hay estrella por cada mérito', () => { const { g }
 test('siempre hay tiempo para reaccionar y para el cristal', () => {
   for (const r of D.RIVALS) for (const seed of [9, 21]) { let q = seed; const g = D.newDuel({ rival: r.id, rnd: () => (q = (q * 16807) % 2147483647) / 2147483647 }); let last = null, n = 0; while (g.state !== 'over' && n++ < 20000) { D.step(g, 1 / 60); const s = g.shot; if (s && s !== last) { last = s; assert.ok((s.a ?? s.b) > 0.45, `${r.id}: ${s.a ?? s.b}`); assert.equal(s.b == null, s.red); assert.equal(s.a == null, s.lob); if (s.b != null) assert.ok(s.end - s.b > 0.1); if (s.a != null && s.b != null) assert.ok(s.b - s.a > 0.3); } if (s && s.t >= (s.a ?? s.b)) D.swing(g, 0); } }
 });
-test('el ritmo decide el golpe, y el especial pide cristal y carga', () => {
+test('el ritmo decide el golpe, y con la pala cargada el especial sale solo', () => {
   const at = (when, wall, charge = 0) => { const g = D.newDuel({ rnd: () => 0.5 }); while (!g.shot) D.step(g, 1 / 240); g.charge = charge; const s = g.shot, to = (wall ? s.b : s.a) + when; while (g.shot === s && s.t < to) D.step(g, 1 / 240); return [D.swing(g, 1)[0], g]; };
   assert.equal(at(0)[0].q, 2); assert.equal(at(-0.1)[0].q, 1); assert.equal(at(-0.17)[0].q, 0); assert.equal(at(-0.3)[0].k, 'early'); assert.equal(at(-0.6)[0], undefined);
-  assert.equal(at(0)[1].charge, 1); assert.equal(at(0, true)[0].k, 'hit'); const [e, g] = at(0, true, 2); assert.equal(e.k, 'power'); assert.equal(g.charge, 0); assert.equal(g.glass, 1); assert.equal(at(0, false, 2)[0].k, 'hit');
+  assert.equal(at(0)[1].charge, 1); assert.equal(at(0, false, 2)[0].ready, true); for (const wall of [false, true]) { const [e, g] = at(0, wall, D.CHARGE); assert.equal(e.k, 'power'); assert.equal(g.charge, 0); assert.equal(g.glass, 1); } // cargada, el especial sale solo
 });
 test('un gesto con prisa sale flojo una vez; dos seguidas, no', () => {
   const g = D.newDuel({ rnd: () => 0.5 }), wait = () => { while (!g.shot) D.step(g, 1 / 240); while (g.shot.t < g.shot.a - 0.3) D.step(g, 1 / 240); }; wait(); assert.equal(D.swing(g, 0)[0].k, 'early'); let e; while (!e) e = D.step(g, 1 / 240).find((x) => x.k === 'hit'); assert.equal(e.q, 0);
@@ -57,6 +57,9 @@ test('un gesto con prisa sale flojo una vez; dos seguidas, no', () => {
 test('el gesto corrige la bola solo justo después del golpe', () => {
   const g = D.newDuel({ rnd: () => 0.5 }); while (!g.shot || g.shot.t < g.shot.a) D.step(g, 1 / 240); D.swing(g, 0); const v = g.ball.vx; D.step(g, 0.05); D.bend(g, 1); assert.ok(g.ball.vx > v + 0.5); const w = g.ball.vx; D.step(g, 0.2); D.bend(g, -1); assert.ok(Math.abs(g.ball.vx - w) < 0.2);
 });
-test('la práctica enseña dos golpes, el especial y el por tres, en ese orden', () => {
-  for (const { id } of D.RIVALS) for (const p of D.POWERS) { const g = D.newDuel({ rival: id, power: p.id, school: true }), got = []; let n = 0; while (!got.includes('out') && n++ < 9000) { for (const e of D.step(g, 1 / 240)) got.push(e.k); const c = D.next(g); if (c && g.shot.t >= c.at - 0.005) for (const e of D.swing(g, 0)) got.push(e.k); } assert.deepEqual(got.filter((k) => ['hit', 'power', 'out', 'whiff'].includes(k)), ['hit', 'hit', 'power', 'out'], id + p.id); assert.equal(g.state, 'wait'); assert.equal(g.push, 0); }
+test('si se escapa una bola normal, el cristal da otra oportunidad', () => {
+  const g = D.newDuel({ rnd: () => 0.5 }); while (!g.shot) D.step(g, 1 / 240); assert.equal(D.next(g).wall, false); while (g.shot.t < g.shot.b) D.step(g, 1 / 240); assert.equal(D.next(g).wall, true); assert.ok(Math.abs(g.ball.x - g.shot.bat.x) < 0.02 && Math.abs(g.ball.z - g.shot.bat.z) < 0.02); assert.equal(D.swing(g, 0)[0].k, 'hit');
+});
+test('nada se mueve a saltos', () => {
+  for (const r of D.RIVALS.filter((x) => x.trick !== 'blink')) { const g = D.newDuel({ rival: r.id }); let mx = 0, fx = 0, n = 0; while (g.state !== 'over' && n++ < 4000) { D.step(g, 1 / 60); assert.ok(Math.abs(g.me.x - mx) < 0.09 && Math.abs(g.foe.x - fx) < 0.06, `${r.id} ${g.me.x - mx} ${g.foe.x - fx}`); mx = g.me.x; fx = g.foe.x; const s = g.shot; if (s && s.t >= (s.a ?? s.b)) D.swing(g, Math.sin(n)); } }
 });
