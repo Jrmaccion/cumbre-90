@@ -33,6 +33,14 @@ sueno|2027-01-14T23:40:00+01:00|2027-01-15T01:10:00+01:00|Profundo
 
 Datos admitidos: `pasos`, `sueno`, `peso`, `ejercicio`, `energia`, `pulso`, `grasa`, `cintura` y `agua`. La importación nunca rebaja una misión ni pisa un peso apuntado a mano.
 
+## Informe para el nutricionista
+
+En **Progreso > Preparar informe** se crea un enlace con las comidas de una semana, medias, reparto por momento del día y puntos para revisar en consulta. Se puede imprimir o guardar en PDF.
+
+- Los datos van comprimidos detrás de la `#` del enlace. No se guardan en este repositorio ni en ningún servidor.
+- Quien tenga el enlace puede verlo. No caduca, no se puede anular y no se actualiza: cada semana es un enlace nuevo.
+- Peso y hábitos se pueden dejar fuera.
+
 ## Cómo se juega
 
 | Acción | XP |
@@ -66,6 +74,7 @@ npm test
 - `js/world.js`: lugares, bestias, reliquias y tienda
 - `js/ai.js`: estimación de comidas
 - `js/health.js`: importación desde Salud
+- `js/report.js`, `informe.html`, `js/informe.js`: informe semanal
 - `js/scene.js`, `js/art.js`, `js/chart.js`: montaña, criaturas y gráfica
 - `js/vendor/anthropic.js`: SDK oficial `@anthropic-ai/sdk` 1.25.0 empaquetado con esbuild para navegador
 - `sw.js`: uso sin conexión. Si añades archivos, inclúyelos en `FILES` y cambia el número de `CACHE`

@@ -4,6 +4,7 @@ import { weightChart, bindChart } from './chart.js';
 import { dragon, beast, chest } from './art.js';
 import { REGIONS, RELICS, SHOP } from './world.js';
 import { METRICS, parseHealth, applyHealth, healthSummary } from './health.js';
+import { SLOTS, slotOf, buildReport, encode, lastSunday, reportDue } from './report.js';
 import { estimate, getAI, setAI, MODELS, AIError } from './ai.js';
 
 const KEY = 'cumbre.v1';
@@ -156,7 +157,7 @@ function viewToday(m, now) {
     </section>
     <section><div class="row"><h2>Comidas</h2><span class="muted num">${tot.n ? `${fmt.num(tot.kcal)}${nut ? ` de unas ${fmt.num(nut.kcal)}` : ''} kcal` : ''}</span></div>
       <div class="two"><label class="btn quiet filebtn">${icon('camera')}Foto<input type="file" accept="image/*" data-ch="photo" data-k="photo"></label><button class="btn quiet" data-act="meal">${icon('pen')}Sin foto</button></div>
-      ${meals.length ? `<div class="list">${meals.map((x) => `<button class="item" data-act="mealinfo" data-id="${x.id}"><span class="grow"><b>${esc(x.name)}</b><span class="muted small num">${x.protein ? `${x.protein} g de proteína` : 'Proteína sin estimar'}${x.veg ? `, ${x.veg} de fruta o verdura` : ''}</span></span><span class="mealend"><b class="num">${fmt.num(x.kcal)} kcal</b>${flameRow(x)}</span></button>`).join('')}</div>` : '<p class="muted small">Haz una foto al plato o a la etiqueta del envase. Las misiones de proteína y de fruta y verdura se rellenan solas.</p>'}
+      ${meals.length ? `<div class="list">${meals.map((x) => `<button class="item" data-act="mealinfo" data-id="${x.id}"><span class="grow"><b>${esc(x.name)}</b><span class="muted small num">${slotOf(x, day) >= 0 ? `${SLOTS[slotOf(x, day)]}: ` : ''}${x.protein ? `${x.protein} g de proteína` : 'proteína sin estimar'}${x.veg ? `, ${x.veg} de fruta o verdura` : ''}</span></span><span class="mealend"><b class="num">${fmt.num(x.kcal)} kcal</b>${flameRow(x)}</span></button>`).join('')}</div>` : '<p class="muted small">Haz una foto al plato o a la etiqueta del envase. Las misiones de proteína y de fruta y verdura se rellenan solas.</p>'}
     </section>
     ${bs ? `<section><div class="card foe"><div class="foe-art">${beast(bs.look, bs.dead)}</div><div class="foe-txt"><h2>${esc(bs.name)}</h2>
       <p class="small">${bs.dead ? `Derrotado. La próxima bestia llega ${daysLeft ? `en ${daysLeft + 1} días` : 'mañana'}.` : `${esc(bs.hint)}: daño doble.`}</p>
@@ -171,6 +172,7 @@ function viewToday(m, now) {
       <p class="muted small">${st.perfect ? `Día perfecto: +${L.XP.perfect} XP.` : st.active ? 'Este día ya cuenta para tu racha.' : `Con ${L.ACTIVE_MIN} acciones, el día cuenta para tu racha y ganas un cofre.`}</p>
     </section>
     <section><button class="btn quiet wide" data-act="sos">${icon('wave')}Tengo un antojo</button></section>
+    ${reportDue(S, now) ? '<section><div class="note"><b>Informe semanal listo</b><p>La semana pasada ya se puede enviar a tu nutricionista.</p><button class="link" data-act="report">Preparar informe</button></div></section>' : ''}
     ${backup ? `<section><div class="note"><b>Guarda una copia</b><p>Tus datos solo están en este móvil. Hace dos semanas o más que no los copias.</p><button class="link" data-act="export">Guardar copia</button></div></section>` : ''}
   </main>`;
 }
@@ -227,6 +229,7 @@ function viewProgress(m, now) {
     ${viewHealth(now)}
     ${nut ? `<section><h2>Combustible diario</h2><div class="stats"><div><b class="num">${fmt.num(nut.kcal)} kcal</b><span>orientación al día</span></div><div><b class="num">${nut.protein[0]} a ${nut.protein[1]} g</b><span>de proteína</span></div></div>
       <p class="muted small">Estimación por fórmula: mantendrías tu peso con unas ${fmt.num(nut.maintain)} kcal. Si tienes una enfermedad o tomas medicación, consulta antes con tu médico.</p></section>` : ''}
+    <section><h2>Para tu nutricionista</h2><p class="muted small">Un enlace con todo lo que has comido en una semana y tus hábitos, listo para enviar.</p><button class="btn quiet" data-act="report">Preparar informe</button></section>
     <section><h2>Historial</h2><div class="list">${hist.map((p) => `<button class="item" data-act="weigh" data-date="${p.date}"><span class="grow">${esc(fmt.week(p.date))}</span><b class="num">${kg(p.weight)}</b></button>`).join('')}</div>
       <button class="btn quiet" data-act="weigh" data-date="${now}" data-pick="1">Añadir otro día</button></section></main>`;
 }
@@ -454,9 +457,10 @@ function mealWords(m, date) {
   if (f.veg) return pick(['¡Qué fresco! Con huevo, legumbre o pescado te durará más.', 'Me gusta el color. Un poco de proteína y no tendrás hambre luego.']);
   return pick(['Apuntado. En la siguiente, prueba a sumar proteína o fruta.', 'Hay comidas para disfrutar, y esta cuenta igual. Gracias por contármela.']);
 }
+const slotPick = (m, date) => `<div class="chips slots" role="group" aria-label="Momento del día">${SLOTS.map((t, i) => `<button type="button" data-act="slot" data-date="${date}" data-id="${m.id}" data-n="${i}" aria-pressed="${slotOf(m, date) === i}">${t}</button>`).join('')}</div>`;
 function fedSheet(m, date) {
   const x = L.summary(S, L.today()), egg = x.stage.index === 0;
-  open(esc(m.name), `<div class="form party"><div class="pet">${art(x, 'eat')}</div>${flameRow(m)}<p>${egg ? 'El huevo se calienta un poco más. ' : ''}${mealWords(m, date)}</p><button class="btn quiet wide" data-act="close">Seguir</button></div>`);
+  open(esc(m.name), `<div class="form party"><div class="pet">${art(x, 'eat')}</div>${flameRow(m)}<p>${egg ? 'El huevo se calienta un poco más. ' : ''}${mealWords(m, date)}</p>${slotPick(m, date)}<button class="btn quiet wide" data-act="close">Seguir</button></div>`);
 }
 // El mismo formulario corrige una comida guardada o una estimación antes de guardarla.
 function editMeal(m, id = '') {
@@ -543,6 +547,35 @@ function healthGuide() {
     <button class="btn wide" data-act="health">Probar ahora</button>`);
 }
 
+// ---------- informe para el nutricionista ----------
+let rep = null;
+const repEnd = () => (rep.week === 'last' ? lastSunday(L.today()) : L.today());
+function reportSheet() {
+  const now = L.today(), last = lastSunday(now), has = (end) => Array.from({ length: 7 }, (_, i) => S.meals[L.addDays(end, -i)]).some((x) => x?.length);
+  rep = { week: reportDue(S, now) || !has(now) ? 'last' : 'now', url: '' }; if (!has(last)) rep.week = 'now';
+  const sw = (n, t) => `<label class="row checkrow"><span>${t}</span><input type="checkbox" class="switch" role="switch" name="${n}" ${S.report[n] ? 'checked' : ''}></label>`;
+  open('Informe semanal', `<form class="form" id="report"><div class="seg" role="group" aria-label="Semana">${[['now', 'Últimos 7 días'], ['last', 'Lunes a domingo']].map(([id, t]) => `<button type="button" data-act="repweek" data-id="${id}">${t}</button>`).join('')}</div><p class="small muted" id="repinfo" role="status"></p>
+    <label class="f">Tu nombre (opcional)<input name="name" maxlength="40" autocomplete="off" value="${esc(S.report.name)}"></label>
+    <label class="f">Nota para tu nutricionista (opcional)<textarea class="plain" name="note" rows="3" maxlength="500" placeholder="El jueves tuve una cena de trabajo">${esc(S.report.note)}</textarea></label>
+    ${sw('weight', 'Incluir mi peso')}${sw('habits', 'Incluir pasos, sueño y hábitos')}
+    <button type="button" class="btn wide" data-act="repshare">Enviar enlace</button><div class="two"><button type="button" class="btn quiet" data-act="repcopy">Copiar</button><a class="btn quiet" id="repview" href="informe.html">Ver antes</a></div>
+    <p class="muted small">Quien tenga el enlace puede ver el informe, y no se puede anular una vez enviado. No caduca ni se actualiza: cada semana es uno nuevo.</p></form>`);
+  repBuild();
+}
+// El enlace se prepara con cada cambio: iOS solo deja compartir justo al tocar el botón.
+async function repBuild() {
+  const f = $('#report'); if (!f) return;
+  const me = rep, turn = (rep.turn = (rep.turn || 0) + 1), end = repEnd();
+  Object.assign(S.report, { name: f.name.value, note: f.note.value, weight: f.weight.checked, habits: f.habits.checked }); save();
+  f.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === rep.week));
+  const r = buildReport(S, end, L.today(), S.report), n = r.d.filter((d) => d.m.length).length;
+  $('#repinfo').textContent = `Del ${fmt.short(r.f)} al ${fmt.short(end)}. ${n ? `${n} de 7 días con comidas apuntadas.` : 'Aún no hay comidas apuntadas.'}`;
+  const url = `${new URL('informe.html', location.href.split('#')[0])}#${await encode(r)}`;
+  if (me !== rep || turn !== rep.turn) return;
+  rep.url = url; const a = $('#repview'); if (a) a.href = url;
+}
+const repSent = () => { const e = repEnd(), done = e < L.today() ? e : lastSunday(L.today()); if (!S.report.last || done > S.report.last) S.report.last = done; S.report.note = ''; close(); commit('Informe listo para tu nutricionista'); };
+
 async function exportData() {
   const name = `cumbre-${L.today()}.json`, prev = S.lastBackup;
   S.lastBackup = L.today();
@@ -596,12 +629,19 @@ const act = {
   saveest: () => saveMeal(estMeal(), est.date),
   fixest: () => editMeal(estMeal()),
   editmeal: (b) => editMeal(S.meals[day].find((x) => x.id === b.dataset.id), b.dataset.id),
-  mealinfo: (b) => { const m = S.meals[day].find((x) => x.id === b.dataset.id); open(esc(m.name), `<div class="stats"><div><b class="num">${fmt.num(m.kcal)} kcal</b><span>estimadas</span></div><div><b class="num">${m.protein} g</b><span>de proteína</span></div></div>${flameRow(m)}<button class="btn quiet" data-act="editmeal" data-id="${m.id}">Corregir</button><button class="btn quiet" data-act="dupmeal" data-id="${m.id}">Apuntar otra igual</button><button class="btn danger" data-act="delmeal" data-id="${m.id}">Borrar</button>`); },
+  mealinfo: (b) => { const m = S.meals[day].find((x) => x.id === b.dataset.id); open(esc(m.name), `<div class="stats"><div><b class="num">${fmt.num(m.kcal)} kcal</b><span>estimadas</span></div><div><b class="num">${m.protein} g</b><span>de proteína</span></div></div>${flameRow(m)}${slotPick(m, day)}<button class="btn quiet" data-act="editmeal" data-id="${m.id}">Corregir</button><button class="btn quiet" data-act="dupmeal" data-id="${m.id}">Apuntar otra igual</button><button class="btn danger" data-act="delmeal" data-id="${m.id}">Borrar</button>`); },
   dupmeal: (b) => { const m = S.meals[day].find((x) => x.id === b.dataset.id); saveMeal({ name: m.name, kcal: m.kcal, protein: m.protein, veg: m.veg }); },
   delmeal: (b) => { L.removeMeal(S, day, b.dataset.id); close(); commit('Comida borrada'); },
   sos: sosSheet,
   craved: () => { const d = L.today(); L.addCraving(S, d); const x = S.days[d].c <= L.MAX_CRAVINGS_XP; close(); commit(x ? `Antojo superado: +${L.XP.craving} XP` : 'Antojo superado'); },
   range: (b) => { range = b.dataset.id; render(); },
+  slot: (b) => { const m = S.meals[b.dataset.date]?.find((x) => x.id === b.dataset.id); if (!m) return; m.slot = +b.dataset.n; save(); render(); b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); },
+  report: reportSheet, repweek: (b) => { rep.week = b.dataset.id; repBuild(); },
+  repshare: async () => {
+    if (!rep.url) return; if (!navigator.share) return act.repcopy();
+    try { await navigator.share({ title: 'Mi informe semanal', url: rep.url }); repSent(); } catch (e) { if (e.name !== 'AbortError') act.repcopy(); }
+  },
+  repcopy: async () => { if (!rep.url) return; try { await navigator.clipboard.writeText(rep.url); repSent(); toast('Enlace copiado'); } catch { $('#repinfo').textContent = 'No se ha podido copiar. Toca «Ver antes» y comparte la página desde Safari.'; } },
   health: healthStart, healthguide: healthGuide,
   healthsave: () => { applyHealth(S, parseHealth(healthText, L.today()), L.today()); S.healthOn = true; healthText = ''; close(); commit('Datos de Salud añadidos'); },
   copy: async (b) => { try { await navigator.clipboard.writeText(b.dataset.t); b.textContent = 'Copiado'; } catch { b.textContent = 'Escríbelo a mano'; } setTimeout(() => { b.textContent = b.dataset.t; }, 1400); },
@@ -623,6 +663,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (b && !b.disabled) act[b.dataset.act](b);
 });
+document.addEventListener('input', (e) => { if (e.target.closest('#report')) repBuild(); });
 document.addEventListener('change', (e) => {
   const { ch, id } = e.target.dataset;
   if (!ch) return;
