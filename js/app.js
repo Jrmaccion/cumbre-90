@@ -5,7 +5,7 @@ import { dragon, beast, chest, cauldron } from './art.js';
 import { REGIONS, RELICS, SHOP } from './world.js';
 import { METRICS, parseHealth, applyHealth, healthSummary } from './health.js';
 import { SLOTS, slotOf, buildReport, encode, lastSunday, reportDue } from './report.js';
-import { cleanMenu, modeFor, dayPlan, dayLabel, dishTotals, firstOff, menuTargets, shopping, amount, recipes } from './menu.js';
+import { cleanMenu, modeFor, dayPlan, dayLabel, blockOf, dishTotals, firstOff, menuTargets, shopping, amount, recipes } from './menu.js';
 import { estimate, readMenu, getAI, setAI, MODELS, AIError } from './ai.js';
 
 const KEY = 'cumbre.v1';
@@ -20,6 +20,7 @@ const fmt = {
   num: (n, d = 0) => new Intl.NumberFormat('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' }).format(n),
   short: df({ day: 'numeric', month: 'short' }),
   monthYear: df({ month: 'short', year: '2-digit' }),
+  monthLong: df({ month: 'long', year: 'numeric' }),
   long: df({ day: 'numeric', month: 'long', year: 'numeric' }),
   week: df({ weekday: 'long', day: 'numeric', month: 'short' }),
 };
@@ -108,6 +109,7 @@ function render() {
   if (tab === 'hoy') placeClimber(app, m.progress, m.camps);
   if (tab === 'progreso') { const c = weightChart(S, range, now, fmt); $('.plot', app).innerHTML = c.svg; bindChart($('.chartbox', app), c, fmt); }
   if (key) app.querySelector(`[data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+  app.querySelectorAll('.tiles').forEach((t) => { const b = t.querySelector('[aria-pressed=true]'); if (b) t.scrollLeft = b.offsetLeft - t.offsetLeft - (t.clientWidth - b.offsetWidth) / 2; });
 }
 
 function sky() { const h = new Date().getHours(); return h < 6 || h >= 21 ? 'night' : h < 10 ? 'dawn' : ''; }
@@ -229,6 +231,7 @@ function viewProgress(m, now) {
       <div><b class="num">${rv.now.steps == null ? 'Sin datos' : fmt.num(rv.now.steps)}</b><span>pasos de media${rv.before.steps ? ` (antes ${fmt.num(rv.before.steps)})` : ''}</span></div>
       <div><b class="num">${measures.length ? fmt.num(measures.at(-1)[1], 1) + ' cm' : 'Sin datos'}</b><span>cintura${measures.length > 1 ? ` (${signed(measures.at(-1)[1] - measures[0][1])} cm)` : ''}</span></div></section>
     <section><h2>Tu año en días</h2>${yearGrid(now)}<div class="legend"><span><i class="r" style="background:var(--ok);opacity:.55;width:10px;height:10px;border-radius:3px"></i>Activo</span><span><i class="r" style="background:var(--ok);width:10px;height:10px;border-radius:3px"></i>Perfecto</span></div></section>
+    ${viewForecast(now)}
     ${viewHealth(now)}
     ${nut ? `<section><h2>Combustible diario</h2><div class="stats"><div><b class="num">${fmt.num(nut.kcal)} kcal</b><span>orientación al día</span></div><div><b class="num">${nut.protein[0]} a ${nut.protein[1]} g</b><span>de proteína</span></div></div>
       <p class="muted small">${nut.menu ? `Es la media estimada de tu menú con ${L.modeOf(S, now)} comidas al día, sin contar el aceite. Por fórmula, mantendrías` : 'Estimación por fórmula: mantendrías'} tu peso con unas ${fmt.num(nut.maintain)} kcal. Si tienes una enfermedad o tomas medicación, consulta antes con tu médico.</p></section>` : ''}
@@ -558,22 +561,37 @@ function healthGuide() {
 function menuRows() {
   const n = S.menu && day >= S.menu.since ? L.modeOf(S, day) : null; if (!n) return [];
   const all = S.meals[day] || [];
-  return dayPlan(S.menu, n, day).map((p) => ({ ...p, meal: all.find((m) => m.mn && m.slot === p.slot), other: all.find((m) => !m.mn && slotOf(m, day) === p.slot) }));
+  return dayPlan(S.menu, n, day, S.picks[day]).map((p) => ({ ...p, meal: all.find((m) => m.mn && m.slot === p.slot), other: all.find((m) => !m.mn && slotOf(m, day) === p.slot) }));
 }
 function viewMenu(plan, isToday) {
   if (!plan.length) return '';
   const n = modeFor(S.menu, L.modeOf(S, day)).n, full = L.menuDone(S, day), label = dayLabel(S.menu, day);
-  return `<div class="card pot"><div class="row"><h3>${isToday ? 'El caldero de hoy' : 'El caldero'}${label ? `, día ${esc(label)}` : ''}</h3><button class="link" data-act="shop">La compra</button></div>
+  return `<div class="card pot"><div class="row"><h3>${isToday ? 'Caldero de hoy' : 'Caldero'}${label ? `, día ${esc(label)}` : ''}</h3></div><div class="two"><button class="btn quiet" data-act="weekplan" data-k="weekplan">Planear</button><button class="btn quiet" data-act="shop" data-k="shop">La compra</button></div>
     ${S.menu.modes.length > 1 ? `<div class="seg" role="group" aria-label="Comidas del día">${S.menu.modes.map((m) => `<button data-act="menumode" data-n="${m.n}" data-k="mm-${m.n}" aria-pressed="${m.n === n}">${m.n} ${m.n === 1 ? 'comida' : 'comidas'}</button>`).join('')}</div>` : ''}
     <div class="dishes">${plan.map((p) => { const t = dishTotals(p.dish), k = `data-slot="${p.slot}"`; return p.meal
     ? `<div class="dish done"><button class="grow" data-act="mealinfo" data-id="${p.meal.id}"><span class="muted small">${SLOTS[p.slot]}</span><b>${esc(p.meal.name)}</b><span class="muted small num">${fmt.num(p.meal.kcal)} kcal, ${p.meal.protein} g de proteína</span></button><span class="tick">${icon('check')}</span></div>`
-    : `<div class="dish"><button class="grow" data-act="dish" ${k} data-k="d-${p.slot}"><span class="muted small">${SLOTS[p.slot]}</span><b>${esc(p.dish.name)}</b><span class="muted small num">${p.other ? `Has apuntado otra cosa: ${esc(p.other.name)}` : `Unas ${fmt.num(t.kcal)} kcal, ${t.protein} g de proteína`}</span></button>${p.other ? '' : `<button class="tickbtn" data-act="eat" ${k} data-k="e-${p.slot}" aria-label="Apuntar ${esc(p.dish.name)}"><span class="tick">${icon('check')}</span></button>`}</div>`; }).join('')}</div>
-    <p class="muted small">${full ? `Caldero completo: +${L.XP.menu} XP.` : 'Toca un plato para ver las cantidades o cambiarlo. El círculo lo apunta tal cual.'}</p></div>`;
+    : `<div class="dish"><button class="grow" data-act="dish" ${k} data-k="d-${p.slot}"><span class="muted small">${SLOTS[p.slot]}</span><b>${esc(p.dish.name)}</b><span class="muted small num">${p.other ? `Has apuntado otra cosa: ${esc(p.other.name)}` : `Unas ${fmt.num(t.kcal)} kcal, ${t.protein} g de proteína`}</span></button>${p.other ? '' : `<button class="tickbtn" data-act="eat" ${k} data-k="e-${p.slot}" aria-label="Apuntar ${esc(p.dish.name)}"><span class="tick">${icon('check')}</span></button>`}</div>${p.other || p.dishes.length < 2 ? '' : tiles(p, n)}`; }).join('')}</div>
+    <p class="muted small">${full ? `Caldero completo: +${L.XP.menu} XP.` : 'Elige un cuadradito en cada comida. Toca el nombre para ver las cantidades y el círculo para apuntarlo.'}</p></div>`;
+}
+const tiles = (p, n) => `<div class="tiles" role="group" aria-label="Elegir plato: ${SLOTS[p.slot]}">${p.dishes.map((d, i) => { const b = blockOf(S.menu, n, p.slot, d.id); return `<button data-act="pick" data-slot="${p.slot}" data-id="${d.id}" data-k="t-${p.slot}-${i}" aria-pressed="${d.id === p.dish.id}">${b ? `<i>${esc(b)}</i>` : ''}<span>${esc(d.name)}</span></button>`; }).join('')}</div>`;
+// Los próximos días: cuántas comidas y qué plato en cada una. La compra usa esto.
+function weekSheet() {
+  const now = L.today(), top = $('.sheet')?.scrollTop;
+  open('Planear la semana', `<p class="muted small">Viene con la rotación de tu menú. Cambia lo que quieras y la compra se ajusta sola.</p>
+    ${Array.from({ length: 7 }, (_, i) => L.addDays(now, i)).map((d) => { const n = modeFor(S.menu, L.modeOf(S, d)).n; return `<section class="planday"><div class="row"><h3>${d === now ? 'Hoy' : esc(fmt.week(d))}</h3>${S.menu.modes.length > 1 ? `<select data-ch="planmode" data-id="${d}" data-k="pm-${d}" aria-label="Comidas">${S.menu.modes.map((m) => `<option value="${m.n}" ${m.n === n ? 'selected' : ''}>${m.n} ${m.n === 1 ? 'comida' : 'comidas'}</option>`).join('')}</select>` : ''}</div>
+      ${dayPlan(S.menu, n, d, S.picks[d]).filter((p) => p.dishes.length > 1).map((p) => `<label class="f">${SLOTS[p.slot]}<select data-ch="planpick" data-id="${d}" data-slot="${p.slot}">${p.dishes.map((x) => { const b = blockOf(S.menu, n, p.slot, x.id); return `<option value="${x.id}" ${x.id === p.dish.id ? 'selected' : ''}>${b ? `${esc(b)}. ` : ''}${esc(x.name)}</option>`; }).join('')}</select></label>`).join('')}</section>`; }).join('')}
+    <button class="btn wide" data-act="shop">Ver la compra</button>`);
+  if (top) $('.sheet').scrollTop = top;
+}
+function viewForecast(now) {
+  const f = L.menuForecast(S, now); if (!f) return '';
+  return `<section><h2>¿Llego con este menú?</h2><div class="list">${f.map((x) => `<div class="item"><span class="grow"><b>${x.n} ${x.n === 1 ? 'comida' : 'comidas'} al día</b><span class="muted small">${x.perWeek > -0.05 ? 'No bajarías de peso' : x.fast ? 'Bajada demasiado rápida para mantenerla: coméntalo con tu nutricionista' : x.inTime ? `${kg(S.goalWeight)} hacia ${fmt.monthLong(x.eta)}, dentro de tu plazo` : x.eta ? `${kg(S.goalWeight)} hacia ${fmt.monthLong(x.eta)}, después de tu fecha` : `No llegaría a ${kg(S.goalWeight)} en dos años`}</span></span><b class="num">${signed(x.perWeek)} kg/sem.</b></div>`).join('')}</div>
+    <p class="muted small">Cálculo por fórmula con tu peso actual, siguiendo el menú todos los días y con 2 cucharadas de aceite. Al principio se nota más y luego se frena. Lo normal es ir algo más despacio: tu tendencia real manda.</p></section>`;
 }
 let pot = null;
-const potDish = () => dayPlan(S.menu, L.modeOf(S, day), day).find((p) => p.slot === pot.slot).dishes.find((d) => d.id === pot.id);
+const potDish = () => dayPlan(S.menu, L.modeOf(S, day), day, S.picks[day]).find((p) => p.slot === pot.slot).dishes.find((d) => d.id === pot.id);
 function dishSheet() {
-  const d = potDish(), all = dayPlan(S.menu, L.modeOf(S, day), day).find((p) => p.slot === pot.slot).dishes, t = dishTotals(d, pot.off), old = $('#dish')?.t.value ?? '';
+  const d = potDish(), all = dayPlan(S.menu, L.modeOf(S, day), day, S.picks[day]).find((p) => p.slot === pot.slot).dishes, t = dishTotals(d, pot.off), old = $('#dish')?.t.value ?? '';
   const qty = (i) => [i.q ? amount({ q: i.q, unit: i.u || 'ud' }) : '', i.t].filter(Boolean).join(', '), top = $('.sheet')?.scrollTop;
   open(esc(d.name), `<div class="potart">${cauldron([...d.items.map((_, i) => !pot.off.includes(i)), ...(pot.oil ? [true] : [])])}</div>
     <p class="num potsum" role="status"><b>${fmt.num(t.kcal + (pot.oil ? L.OIL : 0))} kcal</b>, ${t.protein} g de proteína</p>
@@ -591,12 +609,12 @@ function eat(slot, id, opt) {
 let shopDays = 7;
 function shopList() {
   const now = L.today(), dates = Array.from({ length: shopDays }, (_, i) => L.addDays(now, i));
-  return shopping(S.menu, S.menu.mode, dates, (d, slot) => d === now && (S.meals[d] || []).some((m) => slotOf(m, d) === slot));
+  return shopping(S.menu, (d) => ({ n: L.modeOf(S, d), picks: S.picks[d] }), dates, (d, slot) => d === now && (S.meals[d] || []).some((m) => slotOf(m, d) === slot));
 }
 function shopSheet() {
   const list = shopList(), top = $('.sheet')?.scrollTop;
   open('La compra', `<div class="seg" role="group" aria-label="Días">${[3, 7].map((n) => `<button data-act="shopdays" data-n="${n}" aria-pressed="${shopDays === n}">${n} días</button>`).join('')}</div>
-    <p class="muted small">Desde hoy, con ${S.menu.mode} comidas al día y para una persona. Cambia el número de comidas en Hoy y se recalcula.</p>
+    <p class="muted small">Desde hoy y para una persona, según lo que has planeado.</p><button class="btn quiet" data-act="weekplan">Cambiar platos o comidas</button>
     <div class="list">${list.map((e) => { const on = S.pantry.includes(e.key); return `<button class="item slim ${on ? 'done' : ''}" data-act="buyitem" data-id="${esc(e.key)}" aria-pressed="${on}"><span class="grow"><b>${esc(e.name)}</b>${e.note ? `<span class="muted small">${esc(e.note)}${e.unit === 'ración' ? ' cada una' : ''}</span>` : ''}</span><span class="num">${esc(amount(e))}</span><span class="tick">${icon('check')}</span></button>`; }).join('')}</div>
     <button class="btn wide" data-act="shopshare">Enviar lista</button>${S.pantry.length ? '<button class="btn quiet" data-act="shopclear">Desmarcar todo</button>' : ''}`);
   if (top) $('.sheet').scrollTop = top;
@@ -730,6 +748,7 @@ const act = {
   },
   oil: () => { pot.oil = !pot.oil; dishSheet(); $('[data-act=oil]').focus({ preventScroll: true }); },
   swap: (b) => { pot.id = b.dataset.id; pot.off = firstOff(potDish()); $('.sheet').scrollTop = 0; dishSheet(); },
+  weekplan: weekSheet, pick: (b) => { L.pick(S, day, +b.dataset.slot, b.dataset.id); commit(); },
   shop: shopSheet, shopdays: (b) => { shopDays = +b.dataset.n; shopSheet(); }, shopclear: () => { S.pantry = []; save(); shopSheet(); },
   buyitem: (b) => { const k = b.dataset.id; S.pantry = S.pantry.includes(k) ? S.pantry.filter((x) => x !== k) : [...S.pantry, k]; save(); shopSheet(); },
   shopshare: async () => {
@@ -765,6 +784,8 @@ document.addEventListener('change', (e) => {
   if (!ch) return;
   if (ch === 'menu') { const file = e.target.files[0]; e.target.value = ''; if (file) loadMenu(file); return; }
   if (ch === 'photo') { const file = e.target.files[0]; e.target.value = ''; if (file) analyse({ file }); return; }
+  if (ch === 'planmode') { L.setMode(S, id, +e.target.value, id !== L.today()); commit(); return weekSheet(); }
+  if (ch === 'planpick') { L.pick(S, id, +e.target.dataset.slot, e.target.value); return commit(); }
   const h = S.habits.find((x) => x.id === id);
   if (ch === 'toggle') {
     if (!e.target.checked && L.activeHabits(S).length <= L.ACTIVE_MIN) { e.target.checked = true; return toast(`Deja al menos ${L.ACTIVE_MIN} misiones activas.`); }

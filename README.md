@@ -37,7 +37,9 @@ Datos admitidos: `pasos`, `sueno`, `peso`, `ejercicio`, `energia`, `pulso`, `gra
 
 En **Ajustes > Cargar menú** se carga un archivo de menú (JSON) o, con la IA activada, un PDF o una foto. El menú se queda en el dispositivo: **no lo subas al repositorio**, que es público.
 
-- **Caldero:** qué toca hoy según la rotación, con las raciones para el número de comidas que elijas. Un toque lo apunta; dentro del plato puedes quitar ingredientes o cambiarlo.
+- **Caldero:** qué toca hoy según la rotación, con las raciones para el número de comidas que elijas. Un toque lo apunta; en cada comida eliges el bloque que quieras y puedes quitar ingredientes.
+- **Planear:** número de comidas y platos de los próximos 7 días. La compra sale de ahí.
+- **¿Llego con este menú?** (en Progreso): estimación por fórmula del ritmo con cada número de comidas.
 - **La compra:** suma lo que piden los próximos 3 o 7 días.
 - **Recetario:** cada plato gana estrellas al repetirlo.
 - **Informe:** indica cuántas comidas salieron del menú y qué se queda fuera.

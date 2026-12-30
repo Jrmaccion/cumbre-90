@@ -53,7 +53,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
     v: 1, start, startWeight, goalWeight, goalDate, profile,
     habits: structuredClone(habits),
     weights: { [start]: startWeight },
-    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, report: newReport(), menu: null, menuDays: {}, pantry: [], weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
+    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, report: newReport(), menu: null, menuDays: {}, picks: {}, pantry: [], weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
     rewards: {}, plans: [], seen: [], lastBackup: null,
   };
 }
@@ -62,7 +62,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
 export function upgrade(s) {
   if (!s || typeof s !== 'object') return s;
   s.health ??= {}; s.healthOn ??= false; s.report ??= newReport();
-  s.menu = s.menu ? cleanMenu(s.menu) : null; s.menuDays ??= {}; s.pantry ??= [];
+  s.menu = s.menu ? cleanMenu(s.menu) : null; s.menuDays ??= {}; s.picks ??= {}; s.pantry ??= [];
   s.meals ??= {}; s.chests ??= {}; s.owned ??= []; s.equip ??= { color: 'ember', hat: null }; s.dragon ??= '';
   for (const w of Object.keys(s.weekly || {})) if (typeof s.weekly[w] !== 'object') delete s.weekly[w];
   return s;
@@ -79,7 +79,7 @@ export function isValidState(s) {
     && Array.isArray(s.seen) && Array.isArray(s.habits) && s.habits.length
     && s.habits.every((h) => obj(h) && /^[\w-]+$/.test(h.id) && typeof h.name === 'string' && num(h.target) && h.target > 0 && ['number', 'count', 'check'].includes(h.type))
     && obj(s.report) && typeof s.report.name === 'string' && typeof s.report.note === 'string' && (s.report.last === null || date(s.report.last))
-    && (s.menu === null || obj(s.menu)) && Array.isArray(s.pantry) && obj(s.menuDays) && Object.entries(s.menuDays).every(([d, n]) => date(d) && num(n))
+    && (s.menu === null || obj(s.menu)) && Array.isArray(s.pantry) && obj(s.picks) && Object.entries(s.picks).every(([d, x]) => date(d) && obj(x) && Object.values(x).every((v) => typeof v === 'string')) && obj(s.menuDays) && Object.entries(s.menuDays).every(([d, n]) => date(d) && num(n))
     && obj(s.health) && Object.entries(s.health).every(([d, x]) => date(d) && obj(x) && Object.values(x).every(num))
     && obj(s.meals) && Object.entries(s.meals).every(([d, a]) => date(d) && Array.isArray(a) && a.every((m) => obj(m)
       && typeof m.name === 'string' && /^[\w-]+$/.test(m.id) && num(m.kcal) && num(m.protein) && num(m.veg) && (m.mn == null || /^[a-z0-9-]+$/.test(m.mn)) && (m.mo == null || (Array.isArray(m.mo) && m.mo.every((x) => typeof x === 'string')))))
@@ -103,9 +103,11 @@ export function goalFor(s, date, h) {
 }
 const retarget = (s, date) => { for (const id of ['protein', 'veg']) { const e = s.days[date]?.h[id], h = s.habits.find((x) => x.id === id); if (e && h) e[1] = goalFor(s, date, h); } };
 export function setMenu(s, raw, date) {
-  s.menu = raw && cleanMenu({ ...raw, since: date }); delete s.menuDays[date]; s.pantry = []; retarget(s, date);
+  s.menu = raw && cleanMenu({ ...raw, since: date }); for (const o of [s.menuDays, s.picks]) for (const d of Object.keys(o)) if (d >= date) delete o[d]; s.pantry = []; retarget(s, date);
 }
-export function setMode(s, date, n) { s.menuDays[date] = n; s.menu.mode = n; retarget(s, date); }
+// Cambiarlo hoy lo deja como costumbre; en un día futuro solo afecta a ese día.
+export function setMode(s, date, n, only = false) { s.menuDays[date] = n; if (!only) s.menu.mode = n; retarget(s, date); }
+export function pick(s, date, slot, id) { (s.picks[date] ??= {})[slot] = id; }
 export const OIL = 90; // kcal de una cucharada
 export function eatDish(s, date, slot, id, { off, oil = false, detail = '' } = {}) {
   const n = modeFor(s.menu, modeOf(s, date)).n, dish = modeFor(s.menu, n).meals.find((x) => x.slot === slot)?.dishes.find((d) => d.id === id);
@@ -279,19 +281,34 @@ export function checkPlan({ start, startWeight, goalWeight, goalDate, height, ag
 }
 
 // Orientación de energía (Mifflin-St Jeor) y proteína. Es una estimación, no una pauta médica.
-export function nutrition(s, now) {
+// Qué daría de sí cada forma de comer del menú hasta la fecha objetivo, seguida todos los días.
+// Suma 2 cucharadas de aceite y recalcula el gasto según baja el peso. Es una fórmula: orienta, no promete.
+export function menuForecast(s, now) {
+  if (!s.menu || !s.profile.height || !s.profile.age) return null;
+  const w0 = trend(s).at(-1).trend; if (w0 <= s.goalWeight) return null;
+  return s.menu.modes.map((m) => {
+    const kcal = menuTargets(s.menu, m.n).kcal + 2 * OIL, perWeek = (kcal - tdee(s, w0)) * 7 / 7700;
+    let w = w0, eta = null; const end = s.goalDate > now ? diffDays(now, s.goalDate) : 0;
+    for (let i = 1; i <= Math.max(end, 730) && !eta; i++) { w += (kcal - tdee(s, w)) / 7700; if (w <= s.goalWeight) eta = addDays(now, i); }
+    return { n: m.n, kcal, perWeek, eta, inTime: !!eta && eta <= s.goalDate, fast: -perWeek > Math.min(1, w0 * 0.01) };
+  });
+}
+function tdee(s, w) {
   const { sex, age, height, activity } = s.profile;
+  return (10 * w + 6.25 * height - 5 * age + (sex === 'm' ? 5 : sex === 'f' ? -161 : -78)) * (activity || 1.375);
+}
+export function nutrition(s, now) {
+  const { sex, age, height } = s.profile;
   if (!height || !age) return null;
   const w = trend(s).at(-1).trend;
-  const adj = sex === 'm' ? 5 : sex === 'f' ? -161 : -78;
-  const tdee = (10 * w + 6.25 * height - 5 * age + adj) * (activity || 1.375);
+  const spend = tdee(s, w);
   const weeksLeft = Math.max(4, diffDays(now, s.goalDate) / 7);
   const need = Math.max(0, w - s.goalWeight) / weeksLeft * 7700 / 7;
   const floor = sex === 'm' ? 1500 : sex === 'f' ? 1200 : 1400;
   const r = (x, n) => Math.round(x / n) * n;
   return {
-    maintain: r(tdee, 50),
-    kcal: r(Math.max(floor, tdee - Math.min(750, need)), 50),
+    maintain: r(spend, 50),
+    kcal: r(Math.max(floor, spend - Math.min(750, need)), 50),
     protein: [r(s.goalWeight * 1.2, 5), r(s.goalWeight * 1.6, 5)],
     ...(modeOf(s, now) && s.menu ? { ...menuTargets(s.menu, modeOf(s, now)), menu: true } : {}), // manda el menú del nutricionista
   };

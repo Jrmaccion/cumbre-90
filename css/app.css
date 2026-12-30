@@ -235,3 +235,8 @@ a.btn { color: inherit; text-decoration: none; }
 .stars { display: flex; gap: 2px; } .stars i { color: var(--line); } .stars .on { color: #C98512; } .stars .on .icon { fill: currentColor; } .stars .icon { width: 20px; height: 20px; }
 .menuopt { border-top: 1px solid var(--line); padding: 12px 0; } .menuopt summary { cursor: pointer; min-height: 32px; } .menuopt summary span { margin-left: 10px; } .menuopt h3 { margin-top: 12px; } .menuopt ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 8px; } .menuopt li span { display: block; }
 @media (prefers-reduced-motion: reduce) { .bub { animation: none; } }
+
+.dish + .tiles, .tiles { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; padding: 2px 16px 14px; margin: 0 -16px; scrollbar-width: none; } .tiles + .dish { border-top: 1px solid var(--line); }
+.tiles button { flex: 0 0 126px; scroll-snap-align: center; min-height: 92px; padding: 9px 10px; border-radius: 13px; background: var(--soft); border: 2px solid transparent; text-align: left; font-size: 14px; line-height: 1.2; display: grid; gap: 3px; align-content: start; overflow-wrap: anywhere; }
+.tiles i { font: 700 16px var(--round); color: var(--muted); } .tiles [aria-pressed=true] { border-color: var(--ok); background: var(--card); font-weight: 600; } .tiles [aria-pressed=true] i { color: var(--ok); }
+.planday { border-top: 1px solid var(--line); padding-top: 14px; } .planday h3 { text-transform: capitalize; } .planday .row select { width: auto; } .planday select { max-width: 100%; }

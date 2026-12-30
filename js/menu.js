@@ -28,7 +28,14 @@ export function cleanMenu(raw) {
 
 export const modeFor = (menu, n) => menu.modes.find((m) => m.n === n) || menu.modes.find((m) => m.n === menu.mode) || menu.modes[0];
 export const dayLabel = (menu, date) => menu.days[weekday(date)];
-export const dayPlan = (menu, n, date) => modeFor(menu, n).meals.map((x) => ({ slot: x.slot, dish: x.dishes[x.week[weekday(date)]], dishes: x.dishes }));
+// picks: { momento: id } con lo elegido ese día; si no hay nada elegido, manda la rotación.
+export const dayPlan = (menu, n, date, picks = {}) => modeFor(menu, n).meals.map((x) => ({ slot: x.slot, dish: x.dishes.find((d) => d.id === picks[x.slot]) || x.dishes[x.week[weekday(date)]], dishes: x.dishes }));
+// Letra del bloque (A, B, C) de un plato, si en el menú siempre cae en el mismo tipo de día.
+export function blockOf(menu, n, slot, id) {
+  const x = modeFor(menu, n).meals.find((y) => y.slot === slot), i = x.dishes.findIndex((d) => d.id === id);
+  const all = new Set(x.week.flatMap((w, k) => (w === i ? [menu.days[k]] : [])));
+  return x.dishes.length > 1 && all.size === 1 ? [...all][0] : '';
+}
 
 // Lo que va en el plato: sin lo quitado y con una sola opción de cada «uno u otro».
 export const firstOff = (dish) => dish.items.flatMap((x, i) => (x.g && dish.items.findIndex((y) => y.g === x.g) !== i ? [i] : []));
@@ -53,9 +60,10 @@ export function menuHabits(menu, n, min) {
 }
 
 // Compra: suma lo que piden los próximos días. `skip` quita lo ya comido.
-export function shopping(menu, n, dates, skip = () => false) {
+// `plan(fecha)` da { n, picks } de cada día.
+export function shopping(menu, plan, dates, skip = () => false) {
   const by = new Map();
-  for (const d of dates) for (const { slot, dish } of dayPlan(menu, n, d)) {
+  for (const d of dates) for (const { slot, dish } of dayPlan(menu, plan(d).n, d, plan(d).picks)) {
     if (skip(d, slot)) continue;
     const groups = new Set();
     for (const x of dish.items) {

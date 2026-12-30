@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../js/logic.js';
-import { cleanMenu, dayPlan, dishTotals, firstOff, omitted, shopping, amount, recipes, menuTargets, menuHabits } from '../js/menu.js';
+import { cleanMenu, dayPlan, dishTotals, firstOff, omitted, shopping, amount, recipes, blockOf, menuTargets, menuHabits } from '../js/menu.js';
 import { buildReport, encode, decode, analyse, findings } from '../js/report.js';
 
 // Menú inventado para las pruebas.
@@ -29,8 +29,8 @@ test('rotación, raciones por número de comidas y «uno u otro»', () => {
 
 test('la compra suma la rotación y descuenta lo comido', () => {
   const m = cleanMenu(RAW), dates = Array.from({ length: 7 }, (_, i) => L.addDays(MON, i)), by = (l, n) => l.find((x) => x.name === n);
-  const l = shopping(m, 2, dates); assert.equal(amount(by(l, 'Judías')), '1,6 kg'); assert.equal(amount(by(l, 'Caldo')), '3,5 l'); assert.equal(amount(by(l, 'Pera')), '7 raciones');
-  assert.equal(by(shopping(m, 2, dates, (d, s) => d === MON && s === 2), 'Judías').q, 1200); assert.equal(by(shopping(m, 3, dates), 'Kéfir o Yogur').q, 7);
+  const l = shopping(m, () => ({ n: 2 }), dates); assert.equal(amount(by(l, 'Judías')), '1,6 kg'); assert.equal(amount(by(l, 'Caldo')), '3,5 l'); assert.equal(amount(by(l, 'Pera')), '7 raciones');
+  assert.equal(by(shopping(m, () => ({ n: 2 }), dates, (d, s) => d === MON && s === 2), 'Judías').q, 1200); assert.equal(by(shopping(m, () => ({ n: 3 }), dates), 'Kéfir o Yogur').q, 7);
 });
 
 test('comer del menú rellena misiones, premia por igual cualquier reparto y se deshace', () => {
@@ -68,5 +68,21 @@ test('los datos de antes del menú siguen valiendo', () => {
 
 test('la carne medida en vasos no se compra por litros', () => {
   const m = cleanMenu({ modes: [{ meals: [{ slot: 0, dishes: [{ name: 'Wok', items: [{ ...it('Seitán', 1, 'vaso', 130, 25), t: '200 ml' }] }] }] }] });
-  const [e] = shopping(m, 1, [MON, '2027-01-05']); assert.equal(amount(e), '2 vasos'); assert.equal(e.note, '200 ml');
+  const [e] = shopping(m, () => ({ n: 1 }), [MON, '2027-01-05']); assert.equal(amount(e), '2 vasos'); assert.equal(e.note, '200 ml');
+});
+
+test('cada comida se elige por separado, la compra lo sigue y cambiar de menú lo limpia', () => {
+  const s = mk(), TUE = '2027-01-05'; L.pick(s, MON, 2, 'tofu');
+  assert.deepEqual(dayPlan(s.menu, 3, MON, s.picks[MON]).map((x) => x.dish.id), ['gachas', 'tofu', 'sopa']); assert.equal(dayPlan(s.menu, 3, MON, { 2: 'no-existe' })[1].dish.id, 'guiso');
+  L.setMode(s, TUE, 2, true); assert.equal(s.menu.mode, 3); assert.equal(L.modeOf(s, TUE), 2);
+  const l = shopping(s.menu, (d) => ({ n: L.modeOf(s, d), picks: s.picks[d] }), [MON, TUE]); assert.equal(l.find((x) => x.name === 'Tofu').q, 450); assert.ok(!l.some((x) => x.name === 'Judías'));
+  assert.equal(blockOf(s.menu, 3, 2, 'guiso'), 'A'); assert.equal(blockOf(s.menu, 3, 2, 'tofu'), 'B'); assert.equal(blockOf(s.menu, 3, 0, 'gachas'), '');
+  assert.ok(L.isValidState(JSON.parse(JSON.stringify(s)))); L.setMenu(s, RAW, MON); assert.deepEqual([s.picks, s.menuDays], [{}, {}]);
+});
+
+test('la previsión depende del menú, avisa si va rápido y calla sin datos', () => {
+  const s = mk(), f = L.menuForecast(s, MON); assert.deepEqual(f.map((x) => x.n), [2, 3]); assert.ok(f.every((x) => x.fast && x.eta));
+  const big = structuredClone(RAW); big.modes = [big.modes[0]]; big.modes[0].meals.forEach((m) => m.dishes.forEach((d) => d.items.forEach((i) => { i.kcal *= 2.3; }))); L.setMenu(s, big, MON);
+  const [x] = L.menuForecast(s, MON); assert.ok(!x.fast && x.perWeek < 0 && x.perWeek > -1); assert.equal(x.inTime, x.eta != null && x.eta <= s.goalDate);
+  s.profile = {}; assert.equal(L.menuForecast(s, MON), null);
 });
