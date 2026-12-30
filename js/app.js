@@ -153,7 +153,7 @@ function viewToday(m, now) {
     </section>
     <section><div class="row"><h2>Comidas</h2><span class="muted num">${tot.n ? `${fmt.num(tot.kcal)}${nut ? ` de unas ${fmt.num(nut.kcal)}` : ''} kcal` : ''}</span></div>
       <div class="two"><label class="btn quiet filebtn">${icon('camera')}Foto<input type="file" accept="image/*" data-ch="photo" data-k="photo"></label><button class="btn quiet" data-act="meal">${icon('pen')}Sin foto</button></div>
-      ${meals.length ? `<div class="list">${meals.map((x) => `<button class="item" data-act="mealinfo" data-id="${x.id}"><span class="grow"><b>${esc(x.name)}</b><span class="muted small num">${x.protein ? `${x.protein} g de proteína` : 'Proteína sin estimar'}${x.veg ? `, ${x.veg} de fruta o verdura` : ''}</span></span><b class="num">${fmt.num(x.kcal)} kcal</b></button>`).join('')}</div>` : '<p class="muted small">Cada comida apuntada rellena sola las misiones de proteína y de fruta y verdura.</p>'}
+      ${meals.length ? `<div class="list">${meals.map((x) => `<button class="item" data-act="mealinfo" data-id="${x.id}"><span class="grow"><b>${esc(x.name)}</b><span class="muted small num">${x.protein ? `${x.protein} g de proteína` : 'Proteína sin estimar'}${x.veg ? `, ${x.veg} de fruta o verdura` : ''}</span></span><span class="mealend"><b class="num">${fmt.num(x.kcal)} kcal</b>${flameRow(x)}</span></button>`).join('')}</div>` : '<p class="muted small">Haz una foto al plato o a la etiqueta del envase. Las misiones de proteína y de fruta y verdura se rellenan solas.</p>'}
     </section>
     ${bs ? `<section><div class="card foe"><div class="foe-art">${beast(bs.look, bs.dead)}</div><div class="foe-txt"><h2>${esc(bs.name)}</h2>
       <p class="small">${bs.dead ? `Derrotado. La próxima bestia llega ${daysLeft ? `en ${daysLeft + 1} días` : 'mañana'}.` : `${esc(bs.hint)}: daño doble.`}</p>
@@ -390,6 +390,7 @@ function ritualStep() {
 
 // ---------- comidas ----------
 let est = null, busy = 0;
+const estMeal = () => ({ name: est.name, kcal: Math.round(est.kcal * est.k), protein: Math.round(est.protein * est.k), veg: Math.round(est.veg * est.k) });
 const SIZES = [['Ligera', 350, 'Yogur con fruta, un sándwich'], ['Normal', 600, 'Un plato y algo más'], ['Abundante', 900, 'Dos platos, o comida fuera']];
 function mealSheet() {
   const fr = L.frequentMeals(S, L.today());
@@ -420,7 +421,7 @@ function estSheet(url) {
   open(esc(est.name), `${url ? `<img class="shot" src="${url}" alt="Tu comida">` : ''}
     <div class="stats"><div><b class="num">${x(est.kcal)} kcal</b><span>entre ${x(est.min)} y ${x(est.max)}</span></div><div><b class="num">${x(est.protein)} g</b><span>de proteína</span></div></div>
     <div class="seg" role="group" aria-label="Cuánto has comido">${[[0.5, 'La mitad'], [1, 'Todo'], [1.5, 'Vez y media'], [2, 'Doble']].map(([k, t]) => `<button data-act="portion" data-n="${k}" aria-pressed="${est.k === k}">${t}</button>`).join('')}</div>
-    <button class="btn wide" data-act="saveest">Apuntar</button>
+    <button class="btn wide" data-act="saveest">Apuntar</button><button class="btn quiet" data-act="fixest">Corregir a mano</button>
     ${est.items.length ? `<div class="list">${est.items.map((i) => `<div class="item slim"><span class="grow">${esc(i.name)} <span class="muted small num">${x(i.g)} g</span></span><span class="num">${x(i.kcal)}</span></div>`).join('')}</div>` : ''}
     <form class="form" id="refine"><label class="f">¿Falta algo?<input name="t" maxlength="300" required autocomplete="off" placeholder="Llevaba una cucharada de aceite"></label><button class="btn quiet">Recalcular</button></form>
     <p class="muted small">Es una estimación y puede fallar bastante, sobre todo con salsas y platos grandes. Sirve para ver la tendencia, no para clavar la cifra.</p>`);
@@ -435,7 +436,28 @@ function aiSheet(fromPhoto) {
     <p class="muted small">La clave se queda en este móvil y no entra en las copias. Las fotos y descripciones se envían a Anthropic; tu peso y el resto de tus datos, no.</p></form>`);
 }
 function saveMeal(m, date = day) {
-  L.addMeal(S, date, m); close(); commit(`${m.name}: ${fmt.num(m.kcal)} kcal`);
+  const meal = L.addMeal(S, date, m); close(); commit(`${meal.name}: ${fmt.num(meal.kcal)} kcal`);
+  if (!sheet.open) fedSheet(meal, date);
+}
+const flameRow = (m) => { const f = L.flames(m); return `<span class="flames" role="img" aria-label="${f.n} de 3 llamas">${[1, 2, 3].map((i) => `<i class="${i <= f.n ? 'on' : ''}">${icon('flame')}</i>`).join('')}</span>`; };
+// El dragón comenta el plato: qué aporta y, como mucho, una idea para el siguiente. Nunca lo juzga.
+function mealWords(m, date) {
+  const f = L.flames(m), pick = (a) => a[L.mealTotals(S, date).n % a.length];
+  if (f.n === 3) return pick(['Proteína y algo verde. Con esto vuelo hasta mañana.', '¡Festín completo! No sobra ni una miga.']);
+  if (f.protein) return pick(['Mucha fuerza en este bocado. Una fruta de postre lo remataría.', 'Esto me deja lleno un buen rato. A la próxima, algo verde al lado.']);
+  if (f.veg) return pick(['¡Qué fresco! Con huevo, legumbre o pescado te durará más.', 'Me gusta el color. Un poco de proteína y no tendrás hambre luego.']);
+  return pick(['Apuntado. En la siguiente, prueba a sumar proteína o fruta.', 'Hay comidas para disfrutar, y esta cuenta igual. Gracias por contármela.']);
+}
+function fedSheet(m, date) {
+  const x = L.summary(S, L.today()), egg = x.stage.index === 0;
+  open(esc(m.name), `<div class="form party"><div class="pet">${art(x, 'eat')}</div>${flameRow(m)}<p>${egg ? 'El huevo se calienta un poco más. ' : ''}${mealWords(m, date)}</p><button class="btn quiet wide" data-act="close">Seguir</button></div>`);
+}
+// El mismo formulario corrige una comida guardada o una estimación antes de guardarla.
+function editMeal(m, id = '') {
+  const f = (label, name, v, max) => `<label class="f">${label}<input name="${name}" inputmode="numeric" autocomplete="off" maxlength="${max}" value="${v}"></label>`;
+  open('Corregir comida', `<form class="form" id="editmeal" data-id="${id}" novalidate><label class="f">Nombre<input name="n" maxlength="60" autocomplete="off" value="${esc(m.name)}"></label>
+    <div class="two">${f('Calorías', 'k', m.kcal, 4)}${f('Proteína (g)', 'p', m.protein, 3)}</div>${f('Raciones de fruta y verdura', 'v', m.veg, 2)}
+    <p class="err" role="alert"></p><button class="btn wide">Guardar</button><p class="muted small">Cuando la repitas, usaré estas cifras.</p></form>`);
 }
 const weightInput = (date) => {
   const pts = L.trend(S), near = pts.filter((p) => p.date <= date).at(-1) || pts[0];
@@ -512,8 +534,10 @@ const act = {
   delai: () => { setAI(null); close(); render(); toast('Clave borrada'); },
   again: (b) => { const m = L.frequentMeals(S, L.today()).find((x) => x.id === b.dataset.id); if (m) saveMeal({ name: m.name, kcal: m.kcal, protein: m.protein, veg: m.veg }); },
   portion: (b) => { est.k = +b.dataset.n; estSheet($('.shot', sheet)?.src); },
-  saveest: () => { const k = est.k; saveMeal({ name: est.name, kcal: Math.round(est.kcal * k), protein: est.protein * k, veg: Math.round(est.veg * k) }, est.date); },
-  mealinfo: (b) => { const m = S.meals[day].find((x) => x.id === b.dataset.id); open(esc(m.name), `<div class="stats"><div><b class="num">${fmt.num(m.kcal)} kcal</b><span>estimadas</span></div><div><b class="num">${m.protein} g</b><span>de proteína</span></div></div><button class="btn quiet" data-act="dupmeal" data-id="${m.id}">Apuntar otra igual</button><button class="btn danger" data-act="delmeal" data-id="${m.id}">Borrar</button>`); },
+  saveest: () => saveMeal(estMeal(), est.date),
+  fixest: () => editMeal(estMeal()),
+  editmeal: (b) => editMeal(S.meals[day].find((x) => x.id === b.dataset.id), b.dataset.id),
+  mealinfo: (b) => { const m = S.meals[day].find((x) => x.id === b.dataset.id); open(esc(m.name), `<div class="stats"><div><b class="num">${fmt.num(m.kcal)} kcal</b><span>estimadas</span></div><div><b class="num">${m.protein} g</b><span>de proteína</span></div></div>${flameRow(m)}<button class="btn quiet" data-act="editmeal" data-id="${m.id}">Corregir</button><button class="btn quiet" data-act="dupmeal" data-id="${m.id}">Apuntar otra igual</button><button class="btn danger" data-act="delmeal" data-id="${m.id}">Borrar</button>`); },
   dupmeal: (b) => { const m = S.meals[day].find((x) => x.id === b.dataset.id); saveMeal({ name: m.name, kcal: m.kcal, protein: m.protein, veg: m.veg }); },
   delmeal: (b) => { L.removeMeal(S, day, b.dataset.id); close(); commit('Comida borrada'); },
   sos: sosSheet,
@@ -586,6 +610,13 @@ const submit = {
   name: (f) => { if (f.n) S.dragon = f.n.value.trim() || S.dragon || 'Brasa'; close(); commit(f.n ? `Hola, ${S.dragon}` : ''); },
   describe: (f) => { const t = f.t.value.trim(); if (t) analyse({ text: t }); },
   refine: (f) => { const t = f.t.value.trim(); if (t) analyse({ file: est.input.file, text: [est.input.text, t].filter(Boolean).join('. ') }); },
+  editmeal: (f) => {
+    const n = (v) => (v.trim() ? L.parseNum(v) : 0), kcal = n(f.k.value), protein = n(f.p.value), veg = n(f.v.value);
+    if (!(kcal <= 5000 && protein <= 300 && veg <= 10)) return void ($('.err', f).textContent = 'Revisa las cifras: hasta 5000 kcal, 300 g de proteína y 10 raciones.');
+    const m = { name: f.n.value.trim() || 'Comida', kcal, protein, veg };
+    if (!f.dataset.id) return saveMeal(m, est.date);
+    L.updateMeal(S, day, f.dataset.id, m); close(); commit('Comida corregida');
+  },
   manual: (f) => { const k = +f.size.value; saveMeal({ name: f.n.value.trim() || 'Comida', kcal: k, protein: f.p.checked ? Math.max(L.PROTEIN_MIN, Math.round(k * 0.05)) : 0, veg: +f.v.value }); },
   ai: (f) => {
     const old = getAI(), key = f.k.value.trim() || old?.key;

@@ -18,7 +18,7 @@ Abre la dirección en Safari, toca **Compartir > Añadir a pantalla de inicio** 
 
 ## Calcular calorías con una foto
 
-Es opcional y usa la API de Claude con tu propia clave, que se paga por uso aparte de la suscripción de Claude. Se activa en **Ajustes**. La clave se guarda solo en el móvil y no entra en las copias. **No la subas nunca al repositorio.** Conviene ponerle un límite de gasto mensual en la consola.
+Vale el plato o la etiqueta de un envase, y siempre puedes corregir la cifra. Es opcional y usa la API de Claude con tu propia clave, que se paga por uso aparte de la suscripción de Claude. Se activa en **Ajustes**. La clave se guarda solo en el móvil y no entra en las copias. **No la subas nunca al repositorio.** Conviene ponerle un límite de gasto mensual en la consola.
 
 Las webs de `TU-USUARIO.github.io` comparten almacenamiento: otra página tuya en ese dominio podría leer la clave.
 

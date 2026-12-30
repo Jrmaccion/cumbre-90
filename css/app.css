@@ -208,4 +208,9 @@ button.chestbtn { animation: wiggle 1.6s ease-in-out infinite; } @keyframes wigg
 .steps { padding-left: 22px; margin: 0; display: grid; gap: 8px; } a { color: var(--accent); }
 .sheet section { gap: 8px; } .seg button { padding: 4px; line-height: 1.15; }
 .pulse2 { animation: glow 2.6s ease-in-out infinite; } @keyframes glow { 50% { opacity: .5 } }
+.flames { display: inline-flex; gap: 2px; } .flames i { color: var(--line); display: flex; } .flames .on { color: var(--mark); } .flames .on .icon { fill: currentColor; }
+.flames .icon { width: 17px; height: 17px; } .party .flames .icon { width: 34px; height: 34px; }
+.mealend { display: grid; justify-items: end; gap: 3px; }
+.chomp { animation: chomp .5s ease-in-out 5 alternate; transform-origin: 100px 119px; } @keyframes chomp { from { transform: scaleY(1.2) } to { transform: scaleY(.25) } }
+.bite { transform-box: fill-box; transform-origin: center; animation: bite 1.1s ease-in 2 forwards; } @keyframes bite { from { transform: translateY(18px); opacity: 1 } 85% { opacity: 1 } to { transform: translateY(-31px) scale(.4); opacity: 0 } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

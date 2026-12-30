@@ -90,6 +90,18 @@ test('comida: rellena misiones y borrarla lo deshace', () => {
   assert.equal(L.mealTotals(s, S).n, 0);
 });
 
+test('corregir una comida: ajusta misiones, conserva el orden y se recuerda', () => {
+  const s = mk();
+  const a = L.addMeal(s, S, { name: 'Pistachos', kcal: 560, protein: 25, veg: 0 }); L.addMeal(s, S, { name: 'Pan', kcal: 100 });
+  L.updateMeal(s, S, a.id, { name: 'Pistachos', kcal: 160, protein: 6, veg: 1 });
+  assert.equal(s.meals[S][0].id, a.id); assert.equal(L.mealTotals(s, S).kcal, 260);
+  assert.equal(s.days[S].h.protein, undefined); assert.equal(s.days[S].h.veg[0], 1);
+  assert.equal(L.frequentMeals(s, S).find((m) => m.name === 'Pistachos').kcal, 160);
+  L.addMeal(s, S, { name: 'Pan', kcal: 100 }); L.updateMeal(s, S, s.meals[S][1].id, { name: 'Pan', kcal: 240 });
+  assert.equal(L.frequentMeals(s, S).find((m) => m.name === 'Pan').kcal, 240);
+  assert.equal(L.flames({ protein: 25, veg: 1 }).n, 3); assert.equal(L.flames({ protein: 0, veg: 0 }).n, 1);
+});
+
 test('comidas frecuentes: agrupa por nombre y ordena por uso', () => {
   const s = mk();
   for (const n of ['Tostada', 'tostada ', 'Lentejas']) L.addMeal(s, S, { name: n, kcal: 300 });

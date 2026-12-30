@@ -121,13 +121,27 @@ export function removeMeal(s, date, id) {
   s.meals[date] = s.meals[date].filter((x) => x.id !== id);
   if (!s.meals[date].length) delete s.meals[date];
 }
+// Corregir conserva el sitio en la lista y ajusta las misiones que la comida había rellenado.
+export function updateMeal(s, date, id, data) {
+  const i = (s.meals[date] || []).findIndex((x) => x.id === id);
+  if (i < 0) return;
+  removeMeal(s, date, id);
+  const m = addMeal(s, date, data, id);
+  m.ed = Date.now();
+  s.meals[date].pop(); s.meals[date].splice(i, 0, m);
+}
+// Llamas del plato: una por apuntarlo, otra por la proteína y otra por la fruta o verdura.
+// No puntúa las calorías a propósito: comer menos nunca da premio.
+export const flames = (m) => ({ protein: m.protein >= PROTEIN_MIN, veg: m.veg >= 1, n: 1 + (m.protein >= PROTEIN_MIN) + (m.veg >= 1) });
 export const mealTotals = (s, date) => (s.meals[date] || []).reduce((a, m) => ({ n: a.n + 1, kcal: a.kcal + m.kcal, protein: a.protein + m.protein }), { n: 0, kcal: 0, protein: 0 });
 // Tus comidas más repetidas de los últimos 60 días, para apuntarlas con un toque.
 export function frequentMeals(s, now, max = 6) {
   const by = new Map();
   for (const d of Object.keys(s.meals).filter((x) => x >= addDays(now, -60)).sort()) for (const m of s.meals[d]) {
     const k = m.name.trim().toLowerCase();
-    by.set(k, { ...m, count: (by.get(k)?.count || 0) + 1, last: d });
+    const p = by.get(k), count = (p?.count || 0) + 1;
+    // El mismo día manda la última corrección, aunque haya otra igual apuntada después.
+    by.set(k, p && p.last === d && (p.ed || 0) > (m.ed || 0) ? { ...p, count } : { ...m, count, last: d });
   }
   return [...by.values()].sort((a, b) => b.count - a.count || (a.last < b.last ? 1 : -1)).slice(0, max);
 }

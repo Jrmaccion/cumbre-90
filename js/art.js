@@ -8,7 +8,7 @@ const HATS = {
   crown: '<path d="m74 48-5-30 17 12 14-20 14 20 17-12-5 30q-26-7-52 0Z" fill="#F2BE45" stroke="#A87310" stroke-width="2"/><circle cx="100" cy="36" r="4" fill="#C8354A"/>',
 };
 
-// mood: sleep | ok | happy
+// mood: sleep | ok | happy | eat
 export function dragon({ stage, color = 'ember', hat = null, mood = 'ok', cracked = 0 }) {
   const [a, b, belly] = (SHOP.find((x) => x.id === color) || SHOP[0]).c;
   if (stage === 0) return `<svg viewBox="0 0 200 200" class="dragon ${mood}" role="img" aria-label="Huevo de dragón"><ellipse cx="100" cy="184" rx="58" ry="9" fill="#000" opacity=".18"/><path d="M40 178q12-18 26-10t30 2 34-4 30 12q-20 12-60 12t-60-12Z" fill="#8A6A43"/><g class="bob"><path d="M100 34c34 0 54 54 54 88a54 54 0 0 1-108 0c0-34 20-88 54-88Z" fill="${a}"/><path d="M100 34c34 0 54 54 54 88a54 54 0 0 1-34 50c20-40 14-100-20-138Z" fill="${b}" opacity=".5"/><g fill="${belly}" opacity=".75"><circle cx="80" cy="86" r="9"/><circle cx="116" cy="70" r="6"/><circle cx="70" cy="126" r="7"/><circle cx="104" cy="112" r="11"/><circle cx="124" cy="142" r="7"/></g>${cracked ? `<path d="m60 98 12 9 9-12 12 14 11-13 10 12${cracked > 1 ? ' 11-13 9 10 10-9' : ''}" fill="none" stroke="#3A1B0C" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>` : ''}</g></svg>`;
@@ -16,7 +16,7 @@ export function dragon({ stage, color = 'ember', hat = null, mood = 'ok', cracke
   const horn = old ? '#F2BE45' : belly;
   const wing = `<path d="M0 0C-14-34-44-50-70-48c10 10 10 20 4 30 10-2 18 2 20 14 10-6 20-2 24 10Z" fill="${b}"/><path d="M-4-2C-20-28-42-42-66-46M-6 2C-22-10-40-16-62-18" stroke="${a}" stroke-width="3" fill="none"/>`;
   const eye = (x) => mood === 'sleep' ? `<path d="M${x - 9} 86q9 7 18 0" fill="none" stroke="#2B1509" stroke-width="4" stroke-linecap="round"/>`
-    : mood === 'happy' ? `<path d="M${x - 9} 88q9-13 18 0" fill="none" stroke="#2B1509" stroke-width="4.5" stroke-linecap="round"/>`
+    : mood === 'happy' || mood === 'eat' ? `<path d="M${x - 9} 88q9-13 18 0" fill="none" stroke="#2B1509" stroke-width="4.5" stroke-linecap="round"/>`
       : `<g class="blink"><ellipse cx="${x}" cy="84" rx="8.5" ry="10.5" fill="#2B1509"/><circle cx="${x + 3}" cy="80" r="3.2" fill="#fff"/></g>`;
   return `<svg viewBox="0 0 200 200" class="dragon ${mood}" role="img" aria-label="Tu dragón">
     <ellipse cx="100" cy="188" rx="62" ry="8" fill="#000" opacity=".18"/><g class="bob">
@@ -31,7 +31,8 @@ export function dragon({ stage, color = 'ember', hat = null, mood = 'ok', cracke
     <path d="M100 42c32 0 50 20 50 46 0 28-22 44-50 44S50 116 50 88c0-26 18-46 50-46Z" fill="${a}"/>
     ${stage > 1 ? `<path d="m100 38 8 14h-16ZM100 52l6 11H94Z" fill="${b}"/>` : ''}
     <path d="M100 96c20 0 31 7 31 17s-13 17-31 17-31-7-31-17 11-17 31-17Z" fill="${belly}"/><circle cx="90" cy="107" r="2.5" fill="${b}"/><circle cx="110" cy="107" r="2.5" fill="${b}"/>
-    <path d="M86 117q14 ${mood === 'sleep' ? 3 : 9} 28 0" fill="none" stroke="#2B1509" stroke-width="3" stroke-linecap="round"/>${mood === 'sleep' ? '' : '<path d="m91 119 3 6 4-5Z" fill="#fff"/>'}
+    ${mood === 'eat' ? '<ellipse class="chomp" cx="100" cy="119" rx="13" ry="8" fill="#7A2230" stroke="#2B1509" stroke-width="2.5"/><g class="bite"><circle cx="100" cy="150" r="8" fill="#E9A93A"/><circle cx="97" cy="147" r="2.5" fill="#fff" opacity=".7"/></g>'
+    : `<path d="M86 117q14 ${mood === 'sleep' ? 3 : 9} 28 0" fill="none" stroke="#2B1509" stroke-width="3" stroke-linecap="round"/>${mood === 'sleep' ? '' : '<path d="m91 119 3 6 4-5Z" fill="#fff"/>'}`}
     ${old ? `<path d="M88 129q12 26 24 0-12 6-24 0Z" fill="${horn}"/>` : ''}
     ${eye(80)}${eye(120)}<circle cx="64" cy="102" r="7" fill="#F4576A" opacity=".28"/><circle cx="136" cy="102" r="7" fill="#F4576A" opacity=".28"/>
     ${HATS[hat] || ''}</g>
