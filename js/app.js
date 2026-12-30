@@ -8,6 +8,7 @@ import { SLOTS, slotOf, buildReport, encode, lastSunday, reportDue } from './rep
 import { cleanMenu, modeFor, dayPlan, dayLabel, blockOf, dishTotals, firstOff, menuTargets, shopping, amount, recipes } from './menu.js';
 import { ideasFor, say, STARTERS, PLANS, QUESTS } from './coach.js';
 import * as fx from './fx.js';
+import { openCourt } from './game.js';
 import { estimate, readMenu, getAI, setAI, MODELS, AIError } from './ai.js';
 
 const KEY = 'cumbre.v1';
@@ -117,6 +118,7 @@ function render() {
   if (!S) return renderOnboarding();
   const now = L.today(), week = L.weekIndex(S, now);
   if (week >= 0 && !S.weekly[week]) { S.weekly[week] = L.pickBeast(S, week); save(); }
+  if (!S.game.since) { S.game.since = now; save(); }
   const key = document.activeElement?.dataset?.k;
   const m = L.summary(S, now); xpSeen ??= m.xp;
   app.innerHTML = { hoy: viewToday, progreso: viewProgress, ruta: viewRoute, dragon: viewDragon, ajustes: viewSettings }[tab](m, now);
@@ -182,6 +184,7 @@ function viewToday(m, now) {
       <div class="two"><label class="btn quiet filebtn">${icon('camera')}Foto<input type="file" accept="image/*" data-ch="photo" data-k="photo"></label><button class="btn quiet" data-act="meal">${icon('pen')}Sin foto</button></div>
       ${meals.length ? `<div class="list">${meals.map((x) => `<button class="item" data-act="mealinfo" data-id="${x.id}"><span class="grow"><b>${esc(x.name)}</b><span class="muted small num">${slotOf(x, day) >= 0 ? `${SLOTS[slotOf(x, day)]}: ` : ''}${x.protein ? `${x.protein} g de proteína` : 'proteína sin estimar'}${x.veg ? `, ${x.veg} de fruta o verdura` : ''}</span></span><span class="mealend"><b class="num">${fmt.num(x.kcal)} kcal</b>${flameRow(x)}</span></button>`).join('')}</div>` : plan.length ? '' : '<p class="muted small">Haz una foto al plato o a la etiqueta del envase. Las misiones de proteína y de fruta y verdura se rellenan solas.</p>'}
     </section>
+    ${isToday ? viewCourt(now) : ''}
     ${bs ? `<section><div class="card foe"><div class="foe-art">${beast(bs.look, bs.dead)}</div><div class="foe-txt"><h2>${esc(bs.name)}</h2>
       <p class="small">${bs.dead ? `Derrotado. La próxima bestia llega ${daysLeft ? `en ${daysLeft + 1} días` : 'mañana'}.` : `${esc(bs.hint)}: daño doble.`}</p>
       <div class="bar hp" role="img" aria-label="Vida: ${bs.hp} de ${bs.max}"><i style="width:${(bs.hp / bs.max) * 100}%"></i></div>
@@ -492,7 +495,7 @@ function mealWords(m, date) {
 const slotPick = (m, date) => `<div class="chips slots" role="group" aria-label="Momento del día">${SLOTS.map((t, i) => `<button type="button" data-act="slot" data-date="${date}" data-id="${m.id}" data-n="${i}" aria-pressed="${slotOf(m, date) === i}">${t}</button>`).join('')}</div>`;
 function fedSheet(m, date) {
   const x = L.summary(S, L.today()), egg = x.stage.index === 0;
-  open(esc(m.name), `<div class="form party"><div class="pet">${art(x, 'eat')}</div>${flameRow(m)}<p>${egg ? 'El huevo se calienta un poco más. ' : ''}${mealWords(m, date)}</p>${slotPick(m, date)}<button class="btn quiet wide" data-act="close">Seguir</button></div>`);
+  open(esc(m.name), `<div class="form party"><div class="pet">${art(x, 'eat')}</div>${flameRow(m)}<p>${egg ? 'El huevo se calienta un poco más. ' : ''}${mealWords(m, date)}</p>${slotPick(m, date)}${L.gamesLeft(S, L.today()) ? '<button class="btn wide" data-act="play">Echar una partida</button>' : ''}<button class="btn quiet wide" data-act="close">Seguir</button></div>`);
 }
 // El mismo formulario corrige una comida guardada o una estimación antes de guardarla.
 function editMeal(m, id = '') {
@@ -735,6 +738,19 @@ function viewSport() {
     ${row('a', duel?.time ? `Antes, entre las ${clock(duel.time, -120)} y las ${clock(duel.time, -60)}` : '1 o 2 horas antes')}${row('d', 'Después')}
     ${res ? `<div class="row"><span>${{ g: 'Partido ganado', p: 'Partido perdido', j: 'Jugado' }[res]}</span><button class="link" data-act="sportundo">Deshacer</button></div>` : `<div class="three">${[['g', 'Ganado'], ['p', 'Perdido'], ['j', 'Jugado']].map(([k, t]) => `<button class="btn quiet" data-act="played" data-id="${k}" data-k="pl-${k}">${t}</button>`).join('')}</div><div class="two">${duel ? `<button class="link" data-act="match" data-id="${duel.id}">Se aplaza</button>` : '<button class="link" data-act="sportoff">Hoy no juego</button>'}<button class="link" data-act="hurt">Tengo molestias</button></div>`}</div>`;
 }
+// ---------- la pista del dragón ----------
+function viewCourt(now) {
+  const n = L.gamesLeft(S, now), best = S.game.best ? `Récord: ${fmt.num(S.game.best)}` : 'Pádel contra una bestia, en 2 minutos';
+  return `<section><div class="card courtcard"><div class="grow"><h2>La pista del dragón</h2><p class="small">${n ? `${n === 1 ? '1 partida lista' : `${n} partidas listas`}. ${best}` : `Apunta una comida y se abre una partida. ${S.game.best ? best : ''}`}</p></div>${n ? '<button class="btn" data-act="play" data-k="play">Jugar</button>' : icon('lock')}</div></section>`;
+}
+function playCourt() {
+  const now = L.today(), m = L.summary(S, now), b = L.beastState(S, L.weekIndex(S, now)), look = b?.look || L.BOSSES[0].look;
+  if (!L.gamesLeft(S, now)) return;
+  close();
+  openCourt({ dragon: art(m, 'happy'), foe: beast(look), foeDead: beast(look, true), foeName: b ? `la bestia de la semana, ${esc(b.name)}` : 'la bestia', left: () => L.gamesLeft(S, L.today()),
+    onServe: () => { L.startGame(S, L.today()); save(); }, onEnd: (score) => { const r = L.endGame(S, score); save(); return r; }, onClose: () => render() });
+}
+
 // ---------- combates de liga ----------
 const clock = (t, add) => { const [h, m] = t.split(':').map(Number), x = (h * 60 + m + add + 1440) % 1440; return `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
 const RES = { g: 'Ganado', p: 'Perdido', j: 'Jugado' };
@@ -912,7 +928,7 @@ const act = {
   swap: (b) => { pot.id = b.dataset.id; pot.off = firstOff(potDish()); $('.sheet').scrollTop = 0; dishSheet(); },
   sport: sportSheet, profile: profileSheet, sportdel: () => { L.setSport(S, null); close(); commit('Deporte quitado'); },
   sporton: () => { L.setSportDay(S, day, true); commit(); }, sportoff: () => { L.setSportDay(S, day, false); commit(); },
-  league: leagueSheet, match: (b) => matchSheet(b.dataset.id),
+  play: playCourt, league: leagueSheet, match: (b) => matchSheet(b.dataset.id),
   matchdel: () => { if (!confirm('¿Quitar este partido del calendario?')) return; L.deleteMatch(S, matchId); close(); commit('Partido quitado'); },
   bosssleep: () => { L.setHabit(S, day, 'sleep', S.days[day]?.h.sleep?.[0] ? 0 : 1); commit(); },
   played: (b) => {

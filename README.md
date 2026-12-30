@@ -52,6 +52,10 @@ En **Ajustes > Tu deporte** marcas tus días fijos. Esos días, Hoy propone qué
 
 En **Calendario de liga** añades los enfrentamientos. Cada uno es un combate contra una bestia mayor: dormir, comer y merendar le quitan vida antes de empezar, y jugarlo da 50 XP, 50 monedas y un trofeo, ganes o pierdas. Los rivales no aparecen en el informe.
 
+## La pista del dragón
+
+Un juego de pádel de 2 minutos y medio como máximo. Cada momento de comida apuntado abre una partida, sea lo que sea lo que hayas comido, y se guardan hasta 5 de un día para otro. No da XP, monedas ni racha. Está pensado para antes o después de comer, no para durante.
+
 ## Informe para el nutricionista
 
 En **Progreso > Preparar informe** se crea un enlace con las comidas de una semana, medias, reparto por momento del día y puntos para revisar en consulta. Se puede imprimir o guardar en PDF.
@@ -99,6 +103,8 @@ npm test
 - `js/health.js`: importación desde Salud
 - `js/coach.js`: ideas, planes, aventuras y frases del dragón
 - `js/fx.js`: confeti, fuego y puntos flotantes
+- `js/court.js`: reglas del juego de pádel
+- `js/game.js`: dibujo y controles del juego
 - `js/menu.js`: menú pautado, rotación y compra
 - `js/report.js`, `informe.html`, `js/informe.js`: informe semanal
 - `js/scene.js`, `js/art.js`, `js/chart.js`: montaña, criaturas y gráfica

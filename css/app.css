@@ -274,3 +274,12 @@ a.btn { color: inherit; text-decoration: none; }
 .boss.down { animation: down .6s cubic-bezier(.3, 1.5, .6, 1); } @keyframes down { from { transform: translateY(-34px) rotate(16deg) } }
 .trophies { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; } .trophies button { flex: 0 0 112px; display: grid; gap: 2px; justify-items: center; text-align: center; background: var(--card); border-radius: 15px; padding: 12px 8px; } .trophies button > span:first-child { width: 72px; }
 @media (prefers-reduced-motion: reduce) { .aura, .boss.down { animation: none; } }
+
+/* la pista del dragón */
+.courtcard { display: flex; align-items: center; gap: 14px; background: #1E5F66; color: #fff; } .courtcard .btn { flex: none; background: #E9A93A; color: #33200A; padding: 0 20px; } .courtcard .icon { flex: none; opacity: .7; }
+dialog.court { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border-radius: 0; background: #12363B; color: #fff; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; animation: none; }
+dialog.court[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+.hud { display: grid; grid-template-columns: 1fr auto auto 44px; align-items: center; gap: 16px; padding: 8px 12px 8px 18px; } .hud b { font-size: 24px; } .hud #c-mult { margin-left: 8px; font: 800 18px var(--round); color: #FFD76B; } .hud .close { background: #1E5F66; color: #fff; }
+.balls { display: flex; gap: 5px; } .balls i { width: 12px; height: 12px; border-radius: 50%; background: #1E5F66; } .balls .on { background: #E8F06A; }
+.field { position: relative; display: grid; place-items: center; min-height: 0; overflow: hidden; } .field canvas { display: block; }
+.over { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(320px, 90%); display: grid; gap: 12px; text-align: center; background: var(--card); color: var(--ink); padding: 22px 18px; border-radius: 22px; } .over .big { font-size: 46px; font-weight: 800; line-height: 1; }

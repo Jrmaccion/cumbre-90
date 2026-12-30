@@ -56,7 +56,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
     v: 1, start, startWeight, goalWeight, goalDate, profile,
     habits: structuredClone(habits),
     weights: { [start]: startWeight },
-    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, report: newReport(), menu: null, menuDays: {}, picks: {}, pantry: [], sport: null, sportDays: {}, league: [], quests: {}, likes: {}, weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
+    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, report: newReport(), menu: null, menuDays: {}, picks: {}, pantry: [], sport: null, sportDays: {}, league: [], game: { best: 0, since: null, used: {} }, quests: {}, likes: {}, weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
     rewards: {}, plans: [], seen: [], lastBackup: null,
   };
 }
@@ -65,7 +65,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
 export function upgrade(s) {
   if (!s || typeof s !== 'object') return s;
   s.health ??= {}; s.healthOn ??= false; s.report ??= newReport();
-  s.menu = s.menu ? cleanMenu(s.menu) : null; s.menuDays ??= {}; s.picks ??= {}; s.pantry ??= []; s.sport ??= null; s.sportDays ??= {}; s.league ??= []; s.quests ??= {}; s.likes ??= {};
+  s.menu = s.menu ? cleanMenu(s.menu) : null; s.menuDays ??= {}; s.picks ??= {}; s.pantry ??= []; s.sport ??= null; s.sportDays ??= {}; s.league ??= []; s.game ??= { best: 0, since: null, used: {} }; s.quests ??= {}; s.likes ??= {};
   s.meals ??= {}; s.chests ??= {}; s.owned ??= []; s.equip ??= { color: 'ember', hat: null }; s.dragon ??= '';
   for (const w of Object.keys(s.weekly || {})) if (typeof s.weekly[w] !== 'object') delete s.weekly[w];
   return s;
@@ -87,6 +87,7 @@ export function isValidState(s) {
     && obj(s.sportDays) && Object.entries(s.sportDays).every(([d, x]) => date(d) && obj(x))
     && Array.isArray(s.league) && s.league.every((g) => obj(g) && /^[\w-]+$/.test(g.id) && date(g.date) && typeof g.rival === 'string' && /^(\d\d:\d\d)?$/.test(g.time) && Number.isInteger(g.boss) && !!BOSSES[g.boss])
     && new Set(s.league.map((g) => g.date)).size === s.league.length
+    && obj(s.game) && num(s.game.best) && (s.game.since === null || date(s.game.since)) && obj(s.game.used) && Object.entries(s.game.used).every(([d, n]) => date(d) && num(n))
     && obj(s.likes) && Object.values(s.likes).every(num) && obj(s.quests) && Object.entries(s.quests).every(([d, a]) => date(d) && Array.isArray(a) && a.every((x) => typeof x === 'string'))
     && obj(s.health) && Object.entries(s.health).every(([d, x]) => date(d) && obj(x) && Object.values(x).every(num))
     && obj(s.meals) && Object.entries(s.meals).every(([d, a]) => date(d) && Array.isArray(a) && a.every((m) => obj(m)
@@ -382,6 +383,20 @@ export function duel(s, date) {
   return { ...g, res, prep, hp, beast: BOSSES[g.boss] };
 }
 export const trophies = (s) => s.league.map((g) => ({ ...g, res: matchResult(s, g), beast: BOSSES[g.boss] })).filter((g) => g.res);
+
+// ---------- la pista del dragón: una partida por momento de comida apuntado ----------
+// No da XP, monedas ni racha. Cuenta el momento, no la cantidad, para que picar más no abra más partidas.
+export const MAX_GAMES = 5; // las que se guardan de un día para otro
+export function gamesLeft(s, now) {
+  let left = 0;
+  for (let d = s.game.since ?? now; d <= now; d = addDays(d, 1)) {
+    const slots = new Set((s.meals[d] || []).map((m) => slotOf(m, d)).filter((x) => x !== 5));
+    left = Math.max(0, Math.min(MAX_GAMES, left) + slots.size - (s.game.used[d] || 0));
+  }
+  return left;
+}
+export function startGame(s, now) { s.game.used[now] = (s.game.used[now] || 0) + 1; }
+export function endGame(s, score) { const record = score > s.game.best; if (record) s.game.best = score; return { best: s.game.best, record }; }
 
 export const sportExtra = (s, date) => (s.menu && modeOf(s, date) && sportOn(s, date) ? s.sport.kcal : 0);
 export function sportSummary(s) {
