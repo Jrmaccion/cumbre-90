@@ -4,8 +4,9 @@
 import { BEASTS, BOSSES, RELICS, STAGES, SHOP } from './world.js';
 import { cleanMenu, dishTotals, firstOff, menuHabits, menuTargets, modeFor, omitted } from './menu.js';
 
+import { tagsOf } from './magic.js';
 export { BOSSES };
-export const XP = { weigh: 10, habit: 10, meal: 10, perfect: 20, craving: 15, menu: 20, quest: 15, beast: 100, boss: 50, camp: 150 };
+export const XP = { weigh: 10, habit: 10, meal: 10, perfect: 20, craving: 15, menu: 20, quest: 15, magic: 5, fish: 10, beast: 100, boss: 50, camp: 150 };
 export const COINS = { beast: 60, camp: 100, reto: 30, boss: 50 };
 export const MAX_QUESTS_XP = 2; // aventuras con puntos al día
 export const MAX_OUT = 3;       // comidas fuera por semana que no rompen el caldero
@@ -56,7 +57,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
     v: 1, start, startWeight, goalWeight, goalDate, profile,
     habits: structuredClone(habits),
     weights: { [start]: startWeight },
-    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, report: newReport(), menu: null, menuDays: {}, picks: {}, pantry: [], sport: null, sportDays: {}, league: [], game: { best: 0, since: null, used: {} }, quests: {}, likes: {}, weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
+    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, report: newReport(), menu: null, menuDays: {}, picks: {}, pantry: [], sport: null, sportDays: {}, league: [], game: { best: 0, since: null, used: {} }, magicChests: {}, quests: {}, likes: {}, weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
     rewards: {}, plans: [], seen: [], lastBackup: null,
   };
 }
@@ -65,7 +66,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
 export function upgrade(s) {
   if (!s || typeof s !== 'object') return s;
   s.health ??= {}; s.healthOn ??= false; s.report ??= newReport();
-  s.menu = s.menu ? cleanMenu(s.menu) : null; s.menuDays ??= {}; s.picks ??= {}; s.pantry ??= []; s.sport ??= null; s.sportDays ??= {}; s.league ??= []; s.game ??= { best: 0, since: null, used: {} }; s.quests ??= {}; s.likes ??= {};
+  s.menu = s.menu ? cleanMenu(s.menu) : null; s.menuDays ??= {}; s.picks ??= {}; s.pantry ??= []; s.sport ??= null; s.sportDays ??= {}; s.league ??= []; s.game ??= { best: 0, since: null, used: {} }; s.magicChests ??= {}; s.quests ??= {}; s.likes ??= {};
   s.meals ??= {}; s.chests ??= {}; s.owned ??= []; s.equip ??= { color: 'ember', hat: null }; s.dragon ??= '';
   for (const w of Object.keys(s.weekly || {})) if (typeof s.weekly[w] !== 'object') delete s.weekly[w];
   return s;
@@ -87,11 +88,12 @@ export function isValidState(s) {
     && obj(s.sportDays) && Object.entries(s.sportDays).every(([d, x]) => date(d) && obj(x))
     && Array.isArray(s.league) && s.league.every((g) => obj(g) && /^[\w-]+$/.test(g.id) && date(g.date) && typeof g.rival === 'string' && /^(\d\d:\d\d)?$/.test(g.time) && Number.isInteger(g.boss) && !!BOSSES[g.boss])
     && new Set(s.league.map((g) => g.date)).size === s.league.length
+    && obj(s.magicChests) && Object.entries(s.magicChests).every(([w, c]) => /^\d+$/.test(w) && obj(c) && num(c.coins))
     && obj(s.game) && num(s.game.best) && (s.game.since === null || date(s.game.since)) && obj(s.game.used) && Object.entries(s.game.used).every(([d, n]) => date(d) && num(n))
     && obj(s.likes) && Object.values(s.likes).every(num) && obj(s.quests) && Object.entries(s.quests).every(([d, a]) => date(d) && Array.isArray(a) && a.every((x) => typeof x === 'string'))
     && obj(s.health) && Object.entries(s.health).every(([d, x]) => date(d) && obj(x) && Object.values(x).every(num))
     && obj(s.meals) && Object.entries(s.meals).every(([d, a]) => date(d) && Array.isArray(a) && a.every((m) => obj(m)
-      && typeof m.name === 'string' && /^[\w-]+$/.test(m.id) && num(m.kcal) && num(m.protein) && num(m.veg) && (m.mn == null || /^[a-z0-9-]+$/.test(m.mn)) && (m.mo == null || (Array.isArray(m.mo) && m.mo.every((x) => typeof x === 'string')))))
+      && typeof m.name === 'string' && /^[\w-]+$/.test(m.id) && num(m.kcal) && num(m.protein) && num(m.veg) && (m.ing == null || (Array.isArray(m.ing) && m.ing.every((x) => ['f', 'v', 'l', 'p'].includes(x)))) && (m.mn == null || /^[a-z0-9-]+$/.test(m.mn)) && (m.mo == null || (Array.isArray(m.mo) && m.mo.every((x) => typeof x === 'string')))))
     && obj(s.chests) && Object.entries(s.chests).every(([d, c]) => date(d) && obj(c) && num(c.coins))
     && Object.values(s.weekly).every((w) => obj(w) && num(w.hp) && BEASTS.some((b) => b.id === w.id))
     && Array.isArray(s.owned) && obj(s.equip) && typeof s.dragon === 'string'
@@ -133,7 +135,7 @@ export function eatDish(s, date, slot, id, { off, oil = false, detail = '' } = {
   if (!dish) return null;
   const out = off ?? firstOff(dish), t = dishTotals(dish, out), gone = omitted(dish, out);
   s.menuDays[date] ??= n;
-  const m = addMeal(s, date, { ...t, kcal: t.kcal + (oil ? OIL : 0), name: detail.trim() ? `${dish.name}: ${detail.trim()}`.slice(0, 100) : dish.name });
+  const m = addMeal(s, date, { ...t, ing: tagsOf(`${dish.items.filter((_, i) => !out.includes(i)).map((x) => x.n).join(', ')}, ${detail}`), kcal: t.kcal + (oil ? OIL : 0), name: detail.trim() ? `${dish.name}: ${detail.trim()}`.slice(0, 100) : dish.name });
   m.slot = slot; m.mn = id; if (gone.length) m.mo = gone;
   return m;
 }
@@ -189,8 +191,9 @@ function bump(s, date, id, n) {
   setHabit(s, date, id, Math.max(0, (s.days[date]?.h[id]?.[0] || 0) + n));
   return n;
 }
-export function addMeal(s, date, { name, kcal, protein = 0, veg = 0 }, id = `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`) {
+export function addMeal(s, date, { name, kcal, protein = 0, veg = 0, ing = tagsOf(name) }, id = `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`) {
   const meal = { id, name, kcal: Math.round(kcal), protein: Math.round(protein), veg: Math.round(veg) };
+  if (ing.length) meal.ing = [...ing];
   meal.fp = bump(s, date, 'protein', meal.protein >= PROTEIN_MIN ? 1 : 0);
   meal.fv = bump(s, date, 'veg', meal.veg);
   (s.meals[date] ??= []).push(meal);
@@ -207,13 +210,24 @@ export function removeMeal(s, date, id) {
 export function updateMeal(s, date, id, data) {
   const i = (s.meals[date] || []).findIndex((x) => x.id === id);
   if (i < 0) return;
-  const { slot, mn, mo, sp, out } = s.meals[date][i];
+  const { slot, mn, mo, sp, out, ing = [], ph } = s.meals[date][i];
   removeMeal(s, date, id);
-  const m = addMeal(s, date, data, id);
-  if (slot != null) m.slot = slot; if (mn) m.mn = mn; if (mo) m.mo = mo; if (sp) m.sp = sp; if (out) m.out = out;
+  const m = addMeal(s, date, { ing, ...data }, id);
+  if (slot != null) m.slot = slot; if (mn) m.mn = mn; if (mo) m.mo = mo; if (sp) m.sp = sp; if (out) m.out = out; if (ph) m.ph = ph;
   m.ed = Date.now();
   s.meals[date].pop(); s.meals[date].splice(i, 0, m);
 }
+// Marca o quita un ingrediente mágico. Si es fruta o verdura, ajusta también las raciones.
+export function toggleIng(s, date, id, code) {
+  const m = s.meals[date]?.find((x) => x.id === id); if (!m) return;
+  const old = m.ing || [], ing = old.includes(code) ? old.filter((x) => x !== code) : [...old, code], n = (a) => a.filter((x) => x === 'f' || x === 'v').length;
+  const veg = n(ing) > n(old) ? Math.max(m.veg, n(ing)) : n(ing) < n(old) && m.veg === n(old) ? n(ing) : m.veg;
+  updateMeal(s, date, id, { name: m.name, kcal: m.kcal, protein: m.protein, veg, ing });
+}
+// Cuenta la variedad del día, no la cantidad. El pescado vale el doble.
+export const magicOf = (s, date) => new Set((s.meals[date] || []).flatMap((m) => m.ing || []));
+export const magicWeek = (s, w) => new Set(Array.from({ length: 7 }, (_, i) => [...magicOf(s, addDays(s.start, w * 7 + i))]).flat());
+const magicXP = (s, date) => [...magicOf(s, date)].reduce((a, k) => a + (k === 'p' ? XP.fish : XP.magic), 0);
 // Llamas del plato: una por apuntarlo, otra por la proteína y otra por la fruta o verdura.
 // No puntúa las calorías a propósito: comer menos nunca da premio.
 export const flames = (m) => ({ protein: m.protein >= PROTEIN_MIN, veg: m.veg >= 1, n: 1 + (m.protein >= PROTEIN_MIN) + (m.veg >= 1) });
@@ -241,7 +255,7 @@ export function dayStats(s, date) {
   const meals = s.meals[date]?.length || 0;
   const menu = menuDone(s, date);
   const xp = (menu ? XP.menu : 0) + Math.min(meals, MAX_MEALS_XP) * XP.meal + done * XP.habit + (weighed ? XP.weigh : 0) + (perfect ? XP.perfect : 0)
-    + Math.min(cravings, MAX_CRAVINGS_XP) * XP.craving + Math.min(s.quests[date]?.length || 0, MAX_QUESTS_XP) * XP.quest;
+    + Math.min(cravings, MAX_CRAVINGS_XP) * XP.craving + Math.min(s.quests[date]?.length || 0, MAX_QUESTS_XP) * XP.quest + magicXP(s, date);
   return { done, weighed, perfect, cravings, meals, menu, xp, active: done + (weighed ? 1 : 0) + (meals ? 1 : 0) >= ACTIVE_MIN };
 }
 
@@ -473,15 +487,17 @@ function rand(seed) { // determinista, para que recargar no cambie el botín
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 export const pendingChests = (s, now) => Array.from({ length: 7 }, (_, i) => addDays(now, i - 6))
-  .filter((d) => d >= s.start && !s.chests[d] && dayStats(s, d).active);
-export const relicsOwned = (s) => new Set(Object.values(s.chests).map((c) => c.relic).filter(Boolean));
+  .filter((d) => d >= s.start && !s.chests[d] && dayStats(s, d).active)
+  .concat([-1, 0].map((i) => weekIndex(s, now) + i).filter((w) => w >= 0 && !s.magicChests[w] && magicWeek(s, w).size === 4).map((w) => `w${w}`)); // semana con los cuatro ingredientes
+export const relicsOwned = (s) => new Set([...Object.values(s.chests), ...Object.values(s.magicChests)].map((c) => c.relic).filter(Boolean));
 export function openChest(s, date) {
-  if (s.chests[date] || !dayStats(s, date).active) return null;
-  const n = Object.keys(s.chests).length, have = relicsOwned(s);
+  const w = /^w\d+$/.test(date) ? +date.slice(1) : null;
+  if (w != null ? s.magicChests[w] || magicWeek(s, w).size < 4 : s.chests[date] || !dayStats(s, date).active) return null;
+  const n = Object.keys(s.chests).length + Object.keys(s.magicChests).length, have = relicsOwned(s);
   const left = RELICS.filter((r) => !have.has(r.id));
-  const loot = { coins: 10 + Math.floor(rand(`${date}c${n}`) * 21) };
+  const loot = { coins: (w != null ? 40 : 10) + Math.floor(rand(`${date}c${n}`) * 21) };
   if (left.length && (n === 0 || rand(`${date}r${n}`) < 0.25)) loot.relic = left[Math.floor(rand(`${date}w${n}`) * left.length)].id;
-  s.chests[date] = loot;
+  if (w != null) s.magicChests[w] = loot; else s.chests[date] = loot;
   return loot;
 }
 
@@ -527,7 +543,7 @@ export function summary(s, now) {
   const bosses = trophies(s).length;
   xp += beasts * XP.beast + reached * XP.camp + bosses * XP.boss;
   let retos = 0; for (let w = 0; w <= weekIndex(s, now); w++) retos += weekGoals(s, w).filter((g) => g.got).length;
-  const coins = retos * COINS.reto + bosses * COINS.boss + Object.values(s.chests).reduce((a, c) => a + c.coins, 0) + beasts * COINS.beast + reached * COINS.camp
+  const coins = retos * COINS.reto + bosses * COINS.boss + [...Object.values(s.chests), ...Object.values(s.magicChests)].reduce((a, c) => a + c.coins, 0) + beasts * COINS.beast + reached * COINS.camp
     - s.owned.reduce((a, id) => a + (SHOP.find((x) => x.id === id)?.cost || 0), 0);
   const stage = dragonStage(activeDays);
   const lv = levelOf(xp);

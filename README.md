@@ -52,6 +52,12 @@ En **Ajustes > Tu deporte** marcas tus días fijos. Esos días, Hoy propone qué
 
 En **Calendario de liga** añades los enfrentamientos. Cada uno es un combate contra una bestia mayor: dormir, comer y merendar le quitan vida antes de empezar, y jugarlo da 50 XP, 50 monedas y un trofeo, ganes o pierdas. Los rivales no aparecen en el informe.
 
+## Fotos sin IA e ingredientes mágicos
+
+**Foto** guarda la imagen reducida y la apuntas a ojo, sin IA. Si la IA está activada, la calcula. El diario está en **Progreso**. Las fotos se quedan en el dispositivo: no entran en la copia ni en el informe.
+
+Fruta, verdura y legumbre dan 5 XP por tipo y día; el pescado, 10. Los cuatro en la misma semana dan un cofre extra. Se reconocen por el nombre y se corrigen con un toque.
+
 ## La pista del dragón
 
 Un juego de pádel de 2 minutos y medio como máximo. Cada momento de comida apuntado abre una partida, sea lo que sea lo que hayas comido, y se guardan hasta 5 de un día para otro. No da XP, monedas ni racha. Está pensado para antes o después de comer, no para durante.
@@ -103,6 +109,8 @@ npm test
 - `js/health.js`: importación desde Salud
 - `js/coach.js`: ideas, planes, aventuras y frases del dragón
 - `js/fx.js`: confeti, fuego y puntos flotantes
+- `js/magic.js`: ingredientes mágicos
+- `js/photos.js`: diario de fotos
 - `js/court.js`: reglas del juego de pádel
 - `js/game.js`: dibujo y controles del juego
 - `js/menu.js`: menú pautado, rotación y compra
