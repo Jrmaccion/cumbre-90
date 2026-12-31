@@ -60,7 +60,7 @@ Fruta, verdura y legumbre dan 5 XP por tipo y día; el pescado, 10. Los cuatro e
 
 ## La pista del dragón
 
-Un duelo de pádel de 2 minutos y medio como máximo. El dragón corre solo; quien juega decide cuándo pegar y hacia dónde con un gesto corto en cualquier parte de la pantalla. Un aro se cierra sobre la bola en el momento justo: esa es la única regla. Cada punto empuja al rival hacia su cristal; con 6 de ventaja, sale por él.
+Un duelo de pádel de unos 2 minutos y medio como mucho; si acaba en empate, punto de oro. El dragón corre solo; quien juega decide cuándo pegar y hacia dónde con un gesto corto en cualquier parte de la pantalla. Un aro se cierra sobre la bola en el momento justo: esa es la única regla. Cada punto empuja al rival hacia su cristal; con 6 de ventaja, sale por él.
 
 La bola tiene un solo modelo de vuelo: gravedad, aire que la frena, giro que cambia el arco y el bote, y choques que le quitan energía. Siempre pasa por encima de la red.
 
@@ -73,11 +73,16 @@ La bola tiene un solo modelo de vuelo: gravedad, aire que la frena, giro que cam
 
 Todos valen siempre. Cada bestia tiene un punto débil (la estrella en la bandeja de gestos) y, si se repite golpe, acaba leyéndolo.
 
-- **Al hueco:** el círculo del suelo es la zona que cubre la bestia, mayor en las difíciles. El resto de su campo se ilumina: si la bola cae ahí, el especial carga el doble y, si no la devuelve, el punto también vale doble. Dentro del círculo, la devuelve más rápida.
-- **Golpe especial:** sale solo cuando la carga se llena: cuatro golpes, o dos al hueco.
+- **Al hueco:** el círculo del suelo es la zona que cubre la bestia, mayor en las difíciles. El resto de su campo se ilumina: la bola que cae ahí carga el especial y, si no la devuelve, el punto vale doble.
+- **A su círculo:** la bestia llega cómoda y puede devolverla **roja**: más rápida y sin segunda oportunidad. Las rojas solo salen de ahí o de un golpe flojo; las bestias difíciles castigan más.
+- **Golpe especial:** sale solo tras dos bolas al hueco.
 - **Bola normal:** si se escapa, el cristal da otra oportunidad.
-- **Roja:** más rápida y sin segunda oportunidad.
-- **Globo:** el aro se cierra tras el cristal. Sale «por tres» y vale doble.
+- **Globo:** lo tira la bestia cuando llega apurada. El aro se cierra tras el cristal; sale «por tres» y vale doble.
+- **Enfado:** a punto de perder, la bestia se pone roja, corre más y su círculo crece. Y si vas muy por detrás, el dragón se crece una vez y la pala se carga sola.
+
+Entre puntos, un toque adelanta el saque. Al seguir tras una pausa hay cuenta atrás. Si se pierde, la pantalla final dice qué ha costado más.
+
+**Reto de hoy:** una bestia ya vencida con una regla cambiada (viento, sin repetir gesto, a tres puntos, con la manía de otra bestia o todo rojo). Cambia con la fecha, usa las mismas partidas y no tiene racha: si no se juega, no se pierde nada.
 
 Hay 8 rivales, cada uno con su manía, y 5 golpes. La Llamarada está siempre; los otros cuatro los preparan la fruta, la verdura, la legumbre y el pescado de hoy o de ayer.
 

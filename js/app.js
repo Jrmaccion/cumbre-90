@@ -9,7 +9,7 @@ import { cleanMenu, modeFor, dayPlan, dayLabel, blockOf, dishTotals, firstOff, m
 import { ideasFor, say, STARTERS, PLANS, QUESTS } from './coach.js';
 import * as fx from './fx.js';
 import { openCourt } from './game.js';
-import { RIVALS } from './duel.js';
+import { RIVALS, daily } from './duel.js';
 import { MAGIC, tagsOf } from './magic.js';
 import { putPhoto, getPhoto, dropPhoto, clearPhotos, photoStats, toJpeg } from './photos.js';
 import { estimate, readMenu, getAI, setAI, MODELS, AIError } from './ai.js';
@@ -799,16 +799,17 @@ function viewSport() {
 // ---------- la pista del dragón ----------
 const RIVAL_IDS = RIVALS.map((r) => r.id);
 const rivalCards = () => L.ladder(S, RIVAL_IDS).map((r) => { const b = BEASTS.find((x) => x.id === r.id); return { ...r, name: b.name, art: beast(b.look), dead: beast(b.look, true) }; });
+const dailyDuel = (now) => { const d = daily(now, RIVAL_IDS.filter((id) => S.game.stars[id])); return d && { ...d, n: S.game.daily.n, done: S.game.daily.last === now }; };
 function viewCourt(now) {
-  const n = L.gamesLeft(S, now), r = rivalCards(), foe = r.find((x) => x.open && !x.stars), total = r.reduce((a, x) => a + x.stars, 0), tale = foe ? `Te espera: ${esc(foe.name)}` : `Escalera completa, ${total} de ${r.length * 3} estrellas`;
+  const n = L.gamesLeft(S, now), r = rivalCards(), foe = r.find((x) => x.open && !x.stars), total = r.reduce((a, x) => a + x.stars, 0), day = !foe && dailyDuel(now), tale = foe ? `Te espera: ${esc(foe.name)}` : `${total} de ${r.length * 3} estrellas. ${day.done ? 'Reto de hoy superado' : `Reto de hoy: ${day.twist.name.toLowerCase()}`}`;
   return `<section><div class="card courtcard"><div class="grow"><h2>La pista del dragón</h2><p class="small">${n ? `${n === 1 ? '1 partida lista' : `${n} partidas listas`}. ${tale}` : `Apunta una comida y se abre una partida. ${tale}`}</p></div>${n ? '<button class="btn" data-act="play" data-k="play">Jugar</button>' : icon('lock')}</div></section>`;
 }
 function playCourt() {
   const now = L.today(), rivals = rivalCards(), at = rivals.findIndex((x) => x.open && !x.stars);
   if (!L.gamesLeft(S, now)) return;
   close();
-  openCourt({ dragon: art(L.summary(S, now), 'happy'), rivals, at: at < 0 ? 0 : at, powers: L.powersReady(S, now), hints: !S.game.stars[RIVAL_IDS[0]], left: () => L.gamesLeft(S, L.today()),
-    onServe: () => { L.startGame(S, L.today()); save(); }, onEnd: (e) => { const r = L.endDuel(S, RIVAL_IDS, e.id, e.win, e.stars); save(); return { ...r, rivals: rivalCards() }; }, onClose: () => render() });
+  openCourt({ dragon: art(L.summary(S, now), 'happy'), rivals, at: at < 0 ? 0 : at, powers: L.powersReady(S, now), hints: !S.game.stars[RIVAL_IDS[0]], left: () => L.gamesLeft(S, L.today()), daily: () => dailyDuel(now),
+    onServe: () => { L.startGame(S, L.today()); save(); }, onEnd: (e) => { if (e.daily) { L.endDaily(S, now, e.win); save(); return { rivals: rivalCards(), opened: false }; } const r = L.endDuel(S, RIVAL_IDS, e.id, e.win, e.stars); save(); return { ...r, rivals: rivalCards() }; }, onClose: () => render() });
 }
 
 // ---------- combates de liga ----------

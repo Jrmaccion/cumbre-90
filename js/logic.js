@@ -57,7 +57,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
     v: 1, start, startWeight, goalWeight, goalDate, profile,
     habits: structuredClone(habits),
     weights: { [start]: startWeight },
-    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, report: newReport(), menu: null, menuDays: {}, picks: {}, pantry: [], sport: null, sportDays: {}, league: [], game: { best: 0, since: null, used: {}, stars: {} }, magicChests: {}, quests: {}, likes: {}, weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
+    waist: {}, days: {}, meals: {}, health: {}, healthOn: false, report: newReport(), menu: null, menuDays: {}, picks: {}, pantry: [], sport: null, sportDays: {}, league: [], game: { best: 0, since: null, used: {}, stars: {}, daily: { n: 0, last: null } }, magicChests: {}, quests: {}, likes: {}, weekly: {}, chests: {}, owned: [], equip: { color: 'ember', hat: null }, dragon: '',
     rewards: {}, plans: [], seen: [], lastBackup: null,
   };
 }
@@ -66,7 +66,7 @@ export function newState({ start, startWeight, goalWeight, goalDate, profile = {
 export function upgrade(s) {
   if (!s || typeof s !== 'object') return s;
   s.health ??= {}; s.healthOn ??= false; s.report ??= newReport();
-  s.menu = s.menu ? cleanMenu(s.menu) : null; s.menuDays ??= {}; s.picks ??= {}; s.pantry ??= []; s.sport ??= null; s.sportDays ??= {}; s.league ??= []; s.game ??= { best: 0, since: null, used: {} }; s.game.stars ??= {}; s.magicChests ??= {}; s.quests ??= {}; s.likes ??= {};
+  s.menu = s.menu ? cleanMenu(s.menu) : null; s.menuDays ??= {}; s.picks ??= {}; s.pantry ??= []; s.sport ??= null; s.sportDays ??= {}; s.league ??= []; s.game ??= { best: 0, since: null, used: {} }; s.game.stars ??= {}; s.game.daily ??= { n: 0, last: null }; s.magicChests ??= {}; s.quests ??= {}; s.likes ??= {};
   s.meals ??= {}; s.chests ??= {}; s.owned ??= []; s.equip ??= { color: 'ember', hat: null }; s.dragon ??= '';
   for (const w of Object.keys(s.weekly || {})) if (typeof s.weekly[w] !== 'object') delete s.weekly[w];
   return s;
@@ -89,7 +89,7 @@ export function isValidState(s) {
     && Array.isArray(s.league) && s.league.every((g) => obj(g) && /^[\w-]+$/.test(g.id) && date(g.date) && typeof g.rival === 'string' && /^(\d\d:\d\d)?$/.test(g.time) && Number.isInteger(g.boss) && !!BOSSES[g.boss])
     && new Set(s.league.map((g) => g.date)).size === s.league.length
     && obj(s.magicChests) && Object.entries(s.magicChests).every(([w, c]) => /^\d+$/.test(w) && obj(c) && num(c.coins))
-    && obj(s.game) && obj(s.game.stars) && Object.values(s.game.stars).every((n) => [1, 2, 3].includes(n)) && num(s.game.best) && (s.game.since === null || date(s.game.since)) && obj(s.game.used) && Object.entries(s.game.used).every(([d, n]) => date(d) && num(n))
+    && obj(s.game) && obj(s.game.stars) && Object.values(s.game.stars).every((n) => [1, 2, 3].includes(n)) && num(s.game.best) && (s.game.since === null || date(s.game.since)) && obj(s.game.daily) && num(s.game.daily.n) && (s.game.daily.last === null || date(s.game.daily.last)) && obj(s.game.used) && Object.entries(s.game.used).every(([d, n]) => date(d) && num(n))
     && obj(s.likes) && Object.values(s.likes).every(num) && obj(s.quests) && Object.entries(s.quests).every(([d, a]) => date(d) && Array.isArray(a) && a.every((x) => typeof x === 'string'))
     && obj(s.health) && Object.entries(s.health).every(([d, x]) => date(d) && obj(x) && Object.values(x).every(num))
     && obj(s.meals) && Object.entries(s.meals).every(([d, a]) => date(d) && Array.isArray(a) && a.every((m) => obj(m)
@@ -416,6 +416,8 @@ export function endDuel(s, ids, id, win, stars) {
   const next = ids[ids.indexOf(id) + 1], was = !!s.game.stars[id]; if (win) s.game.stars[id] = Math.max(s.game.stars[id] || 0, stars);
   return { opened: win && !was && !!next && !s.game.stars[next] };
 }
+// Reto de hoy: se cuenta una vez al día. Sin racha: si no se juega, no se pierde nada.
+export function endDaily(s, now, win) { const d = s.game.daily; if (win && d.last !== now) { d.n++; d.last = now; } return d.n; }
 // Golpes preparados: lo que se ha comido hoy o ayer. La llamarada siempre está.
 export const powersReady = (s, now) => ['fire', ...['f', 'v', 'l', 'p'].filter((k) => magicOf(s, now).has(k) || magicOf(s, addDays(now, -1)).has(k))];
 
