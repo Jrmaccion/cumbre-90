@@ -46,7 +46,7 @@ export function next(g) {
 
 // ---- Vuelo de la bola. Un solo modelo para todos los golpes: gravedad, aire que frena, giro y botes que pierden energía. ----
 // Aire: v(t) se apaga como e^(-DRAG·t). path da lo recorrido con velocidad v y empuje lateral a; push, la velocidad necesaria para recorrer d.
-const DRAG = 0.55, SIDE = 1.9, NET = 0.15, ease = (t) => (1 - Math.exp(-DRAG * t)) / DRAG, path = (v, a, t) => a * t / DRAG + (v - a / DRAG) * ease(t), push = (d, a, t) => (d - a * t / DRAG) / ease(t) + a / DRAG;
+const DRAG = 0.4, SIDE = 1.9, NET = 0.15, ease = (t) => (1 - Math.exp(-DRAG * t)) / DRAG, path = (v, a, t) => a * t / DRAG + (v - a / DRAG) * ease(t), push = (d, a, t) => (d - a * t / DRAG) / ease(t) + a / DRAG;
 // top: giro de la bola. Liftada (+) cae antes y sale disparada al botar; cortada (-) flota y se frena.
 function aim(b, x, z, T, top = 0) {
   b.T = T; b.top = top; b.curl = 0; b.n = 0; b.wall = b.roll = false; b.age = 0; b.vx = push(x - b.x, 0, T); b.vz = push(z - b.z, 0, T); b.G = G * (1 + top * 0.25);
@@ -61,11 +61,10 @@ function fly(b, dt, g) {
   if (b.roll) { b.vx *= 1 - 1.8 * dt; b.vz *= 1 - 1.8 * dt; } else { b.y += b.vy * dt - b.G * dt * dt / 2; b.vy -= b.G * dt; }
   if (Math.abs(b.x) > 0.97) { b.hit = Math.abs(b.vx); b.x = Math.sign(b.x) * 0.97; b.vx *= -0.72; b.vz *= 0.94; r = 'side'; }
   if (b.y < 0) {
-    b.hit = Math.abs(b.vy); b.y = 0; b.n++; r = 'floor'; b.G = G; const cut = Math.min(0, b.top), lift = Math.max(0, b.top); b.vy = b.hit * (0.76 + cut * 0.3); b.vx *= 0.88; b.vz *= 0.86 + lift * 0.22 + cut * 0.5; if (b.n === 1) b.vx += b.curl * 0.8; b.top *= 0.35;
+    b.hit = Math.abs(b.vy); b.y = 0; b.n++; r = 'floor'; b.G = G; const cut = Math.min(0, b.top), lift = Math.min(1, Math.max(0, b.top)); b.vy = b.hit * (0.79 + cut * 0.3 + (b.grain || 0) * 0.04); b.vx *= 0.92; b.vz *= 0.92 + lift * 0.05 + cut * 0.55; if (b.n === 1) b.vx += b.curl * 0.8; b.top *= 0.35;
     if (b.vy < 0.16) { b.vy = 0; b.roll = true; } const p = g.puddle; if (p && b.side < 0 && b.n === 1 && Math.abs(b.x - p.x) < p.r) { b.vz *= 1.35; b.vy *= 0.85; b.splash = true; }
-    if (b.side < 0 && !b.wall && b.n === 1) { b.vz = Math.min(b.vz, -0.64); b.vy = Math.max(b.vy, 1.05); } // la tuya llega siempre a tu cristal
   }
-  if (b.z < 0 && b.side < 0 || b.z > 1 && b.side > 0) { b.hit = Math.abs(b.vz); b.z = b.z < 0.5 ? 0 : 1; b.vz *= -0.6; b.vx *= 0.78; b.vy *= 0.9; b.wall = true; r = 'wall'; if (b.side < 0) b.vy = Math.max(b.vy, 0.45); }
+  if (b.z < 0 && b.side < 0 || b.z > 1 && b.side > 0) { b.hit = Math.abs(b.vz); b.z = b.z < 0.5 ? 0 : 1; b.vz *= -0.6; b.vx *= 0.78; b.vy *= 0.9; b.wall = true; r = 'wall'; }
   return r;
 }
 const DT = 1 / 240;
@@ -83,24 +82,34 @@ function plan(g) {
 function glide(m, to, dt) { m.vx = (m.vx || 0) + ((to - m.x) * 110 - (m.vx || 0) * 20) * dt; m.x += m.vx * dt; }
 function run(f, x, z, k, dt) { const dx = x - f.x, dz = (z - f.z) * KZ, d = Math.hypot(dx, dz), v = Math.min(f.v * k, d * 12), n = Math.min(1, dt * 16); f.vx = (f.vx || 0) + (d ? dx / d * v - (f.vx || 0) : -(f.vx || 0)) * n; f.vz = (f.vz || 0) + (d ? dz / d * v - (f.vz || 0) : -(f.vz || 0)) * n; f.x += f.vx * dt; f.z = Math.max(0.55, f.z + f.vz / KZ * dt); }
 // Adelanta el vuelo para saber cuándo se podrá pegar y dónde.
-function read(g) {
+function read(g, DT = 1 / 240) {
   const b = { ...g.ball }, s = { t: 0, a: null, b: null, x: 0, xb: 0, red: b.kind === 'red', lob: b.kind === 'lob' }; let t = 0, wall = 0; const path = [], keep = (q) => ({ x: q.x, y: q.y, z: q.z });
   while (t < 5) {
     t += DT; const z = b.z, r = fly(b, DT, g);
     if (s.a == null && !b.wall && z > PZ && b.z <= PZ) { s.x = b.x; s.at = keep(b); if (!s.lob) s.a = t; }
-    if (r === 'wall') { if (s.red) break; wall = t; } if (r === 'floor' && b.n === 2) break; if (wall) path.push(keep(b));
+    if (b.n > 1) break; if (r === 'wall') { if (s.red) break; wall = t; } if (wall) path.push(keep(b));
   }
   if (wall) { const i = Math.floor(path.length * 0.5); s.b = wall + i * DT; s.bat = path[i] || keep(b); s.xb = s.bat.x; } // a mitad de camino entre el cristal y el segundo bote
   if (s.a == null && s.b == null) { s.a = t - 0.15; s.at = keep(b); } s.end = t; return s;
 }
 
+// La bestia elige un golpe que bote bien por sí solo en tu campo: se calcula el vuelo entero y se queda el primero que da tiempo a pegar,
+// con la bola a buena altura, y que llega a tu cristal con margen para la segunda oportunidad. Después nadie empuja la bola.
+function serveUp(g, x, T, kind) {
+  const b = g.ball, from = { ...b }, lob = kind === 'lob', red = kind === 'red', depth = lob ? [0.18, 0.15, 0.12, 0.21] : [0.38, 0.34, 0.42, 0.3, 0.26, 0.22], tops = lob ? [0, 0.6, 1.3] : red ? [0.9, 0.5] : [0.25, 0.8, 1.5, 2.3, 3.2], shift = g.rnd() * 0.04 - 0.02; let best = null, low = 9;
+  search: for (const k of [1, 1.12, 0.9, 1.25]) for (const top of tops) for (const z of depth) {
+    Object.assign(b, from); aim(b, x, z + shift, T * k, top); const s = read(g, 1 / 120), y = s.at?.y ?? 0.2, a = s.a ?? s.b;
+    const miss = Math.max(0, 0.48 - a) * 9 + (lob ? 0 : Math.max(0, 0.09 - y, y - 0.36) * 6) + (red ? 0 : s.b == null ? 5 : Math.max(0, 0.17 - (s.end - s.b)) * 9 + (lob ? 0 : Math.max(0, 0.32 - (s.b - s.a)) * 9)); if (miss < low) { low = miss; best = [z + shift, T * k, top]; } if (!miss) break search;
+  }
+  Object.assign(b, from); aim(b, x, ...best);
+}
 export function step(g, dt) {
   const ev = []; if (g.state === 'over') return ev;
   const f = g.foe, b = g.ball, me = g.me; g.clock += dt; const home = foeZ(g.push) + f.home; me.swing = Math.max(0, me.swing - dt); g.idle = Math.max(0, g.idle - dt); f.hit = Math.max(0, (f.hit || 0) - dt);
   if (g.state === 'wait') {
     g.wait -= dt; glide(me, 0, Math.min(dt, 0.02)); run(f, 0, home, 0.8, dt);
     if (b.out && g.wait > 0.75) { b.x += b.vx * dt; b.vy -= 1.4 * dt; b.y += b.vy * dt; b.z += b.vz * dt; } // se va por encima del cristal
-    else if (b.dead && g.wait > 0.75) { for (let left = dt; left > 1e-9; left -= DT) { const r = fly(b, Math.min(DT, left), g); if (r && b.hit > 0.2) ev.push({ k: 'bounce', x: b.x, y: b.y, z: b.z, v: b.hit }); } }
+    else if (b.dead && g.wait > 0.75) { for (let left = dt; left > 1e-9; left -= DT) { const r = fly(b, Math.min(DT, left), g); if (r && b.hit > 0.2) ev.push({ k: 'bounce', x: b.x, y: b.y, z: b.z, v: b.hit, vx: b.vx, vz: b.vz }); } }
     else { b.out = b.dead = false; b.x = me.x + 0.28; b.z = PZ; const u = (Math.max(0, g.wait - 0.15) / 0.3) % 1, low = g.wait > 0.15 && g.wait < 0.75; b.y = low ? 0.15 * (1 - (1 - Math.abs(2 * u - 1)) ** 2) : 0.15; if (low && g.half !== (u < 0.5)) { if (u < 0.5) ev.push({ k: 'bounce', x: b.x, y: 0, z: b.z, v: 0.5 }); g.half = u < 0.5; } } // la bota dos veces, como todo el mundo
     if (g.wait <= 0) { g.state = 'live'; g.rally = 0; b.kind = 'n'; launch(g, (g.rnd() - 0.5) * 0.7, 1.05, 0.72); ev.push({ k: 'serve', x: b.x, y: b.y, z: b.z }); }
     return ev;
@@ -168,13 +177,13 @@ function tricks(g, dt, ev) {
 function tick(g, dt, ev) {
   const b = g.ball, f = g.foe, me = g.me, r = fly(b, dt, g), at = { x: b.x, y: b.y, z: b.z };
   for (const c of g.cookies) { c.age += dt; c.vx *= 1 - DRAG * dt; c.vz *= 1 - DRAG * dt; c.x += c.vx * dt; c.z += c.vz * dt; c.vy -= (c.G || G) * dt; c.y += c.vy * dt; if (c.y < 0) { c.y = 0; c.G = G; c.vy = Math.abs(c.vy) * 0.7; } } g.cookies = g.cookies.filter((c) => c.z > 0);
-  if (r) ev.push({ k: r, ...at, v: b.hit, mine: b.side < 0, splash: b.splash && b.n === 1 });
+  if (r) ev.push({ k: r, ...at, v: b.hit, vx: b.vx, vz: b.vz, mine: b.side < 0, splash: b.splash && b.n === 1 });
   if (b.side < 0) { // viene hacia ti
     const s = g.shot; s.t += dt; const wall = s.a == null || s.t > s.a + LATE, to = (wall ? s.xb : s.x), side = to > 0 ? -0.28 : 0.28; me.face = -Math.sign(side); me.back = b.wall;
     glide(me, to + side, dt);
     if (g.early && s.t >= g.early.at) { const { dir, wall: w, kind, force } = g.early; ev.push(...strike(g, dir, 0, w, kind, force)); return; }
     if (!f.stun && !g.nap) run(f, f.lean, foeZ(g.push) + f.home, 0.42, dt); // vuelve a su sitio sin prisa: ahí está el hueco
-    if (s.red && r === 'wall') return point(g, -1, 1, ev, at, 'glass'); if (r === 'floor' && b.n === 2) return point(g, -1, 1, ev, at, 'double'); return;
+    if (s.red && r === 'wall') return point(g, -1, 1, ev, at, 'glass'); if (b.n > 1) return point(g, -1, 1, ev, at, 'double'); return;
   }
   glide(me, 0, dt * 0.55);
   if (g.aim && b.age >= 0.25) judge(g, ev);
@@ -188,13 +197,13 @@ function tick(g, dt, ev) {
   } else run(f, f.x, f.z, 1, dt);
   for (const e of g.extra) { const q = fly(e, dt, g); if (awake && e.z > 0.6 && gap(f, e) < f.reach * 0.8) { e.gone = true; ev.push({ k: 'pop', x: e.x, y: e.y, z: e.z }); } else if (q === 'wall') return point(g, 1, 2, ev, { x: e.x, y: e.y, z: e.z }, 'glass'); } g.extra = g.extra.filter((e) => !e.gone);
   if (awake && playable(g, b) && gap(f, b) < f.reach && (!f.plan || f.plan.t < 0.03 || f.plan.t > 0.5)) return back(g, ev);
-  if (r === 'wall' && b.kind === 'power') return point(g, 1, 2, ev, at, 'glass'); if (r === 'floor' && b.n === 2) return point(g, 1, g.open ? 2 : 1, ev, at, g.open ? 'open' : 'double');
+  if (r === 'wall' && b.kind === 'power') return point(g, 1, 2, ev, at, 'glass'); if (b.n > 1) return point(g, 1, g.open ? 2 : 1, ev, at, g.open ? 'open' : 'double');
 }
 function back(g, ev) {
   const b = g.ball, f = g.foe, burnt = b.kind === 'power' && g.power === 'fire', hard = b.kind === 'power'; g.rally++; g.extra = []; f.hit = 0.25; b.side = -1; b.wave = b.splash = false;
   const roll = g.rnd(), first = g.rally <= 2; b.kind = !hard && !first && roll < f.red ? 'red' : !first && roll > 1 - f.lob ? 'lob' : 'n'; b.lazy = f.trick === 'yawn' && b.kind === 'n' && g.rnd() < 0.55;
   const T = { n: 1.02, red: 0.8, lob: 1.65 }[b.kind] / (b.kind === 'lob' ? 1 : f.pow) * (b.kind === 'lob' ? 1 : pace(g)) * (burnt ? 1.2 : 1) * (g.easy && b.kind === 'n' ? 0.9 : 1) * (g.weak && b.kind !== 'lob' ? 0.9 : 1) * (0.93 + g.rnd() * 0.14);
-  aim(b, (g.rnd() * 2 - 1) * 0.72, b.kind === 'lob' ? 0.2 : 0.27 + g.rnd() * 0.06, T, { n: 0.25, red: 0.9, lob: 0 }[b.kind]); if (burnt) f.stun = 1; g.shot = read(g); g.idle = 0; f.lean = (g.rnd() * 2 - 1) * f.roam; // no siempre vuelve al centro: el hueco cambia de sitio
+  b.grain = g.rnd() * 2 - 1; serveUp(g, (g.rnd() * 2 - 1) * 0.72, T, b.kind); if (burnt) f.stun = 1; g.shot = read(g); g.idle = 0; f.lean = (g.rnd() * 2 - 1) * f.roam; // no siempre vuelve al centro: el hueco cambia de sitio
  
   if (f.trick === 'cookies' && g.rnd() < 0.55) g.cookies = [-0.7, 0.7].map((x) => { const c = { x: b.x, y: b.y, z: b.z }; aim(c, x + (g.rnd() - 0.5) * 0.4, 0.3, T * (0.8 + g.rnd() * 0.15)); return c; });
   ev.push({ k: 'back', x: b.x, y: b.y, z: b.z, kind: b.kind, burnt });

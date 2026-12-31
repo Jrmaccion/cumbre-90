@@ -88,5 +88,10 @@ test('la bola pasa siempre por encima de la red', () => {
 });
 test('la bola pierde energía: frena en el aire, bota cada vez menos y se para tras el punto', () => {
   const g = D.newDuel({ rnd: () => 0.5 }); while (g.state === 'wait') D.step(g, 1 / 240); const v = g.ball.vz; for (let i = 0; i < 60; i++) D.step(g, 1 / 240); assert.ok(g.ball.vz < v * 0.93 && g.ball.vz > v * 0.8);
-  while (g.state === 'live') D.step(g, 1 / 240); const hits = []; while (g.wait > 0.76) hits.push(...D.step(g, 1 / 240).filter((e) => e.k === 'bounce' && e.y === 0).map((e) => e.v)); assert.ok(hits.length >= 1); for (let i = 1; i < hits.length; i++) assert.ok(hits[i] < hits[i - 1]);
+  while (g.state === 'live') D.step(g, 1 / 240); g.wait = 6; const hits = []; while (g.wait > 0.76) hits.push(...D.step(g, 1 / 240).filter((e) => e.k === 'bounce' && e.y === 0).map((e) => e.v)); assert.ok(hits.length >= 3 && g.ball.roll); for (let i = 1; i < hits.length; i++) assert.ok(hits[i] < hits[i - 1]);
+});
+test('el bote en tu campo es natural: nada empuja la bola y siempre queda la segunda oportunidad', () => {
+  let n = 0; for (const r of D.RIVALS) { let q = 57; const g = D.newDuel({ rival: r.id, rnd: () => (q = (q * 16807) % 2147483647) / 2147483647 }); let i = 0, last = null; while (g.state !== 'over' && i++ < 50000) { const b = g.ball, was = { vz: b.vz, vx: b.vx, n: b.n, side: b.side }; D.step(g, 1 / 240); const s = g.shot;
+    if (was.side < 0 && b.side < 0 && was.n === 0 && b.n === 1 && !b.lazy && !b.splash) { n++; assert.ok(Math.abs(b.vz) <= Math.abs(was.vz) && Math.abs(b.vx) <= Math.abs(was.vx) + 1e-9, `${r.id} ${was.vz} ${b.vz}`); }
+    if (s && s !== last) { last = s; assert.ok(b.kind === 'red' || s.end - s.b > 0.1); } if (s && s.t >= (s.a ?? s.b)) D.swing(g, Math.sin(i), 0, ['drive', 'drop', 'lob'][i % 3]); } } assert.ok(n > 100);
 });

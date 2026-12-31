@@ -39,7 +39,7 @@ export function openCourt(o) {
   el.innerHTML = `<div class="hud"><div class="tug" id="c-tug" role="img"><i></i></div><b class="num" id="c-time"></b><button class="close" id="c-mute"></button><button class="close" id="c-close" aria-label="Salir de la pista"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="field"><canvas tabindex="-1" aria-label="Pista de juego: desliza el dedo para pegar, o usa las flechas y el espacio"></canvas><div class="over" id="c-over"></div></div>`;
   document.body.append(el); el.showModal();
   const $ = (s) => el.querySelector(s), cv = $('canvas'), c = cv.getContext('2d'), over = $('#c-over'), pics = new Map(), dragon = picture(o.dragon), skin = [...o.dragon.matchAll(/fill="(#[0-9A-Fa-f]{6})"/g)].map((x) => x[1]).reduce((m, x, i, all) => (all.filter((y) => y === x).length > all.filter((y) => y === m).length ? x : m), '#E4632B'); // color dominante del dragón
-  let rivals = o.rivals, at = o.at, power = o.powers.at(-1), look = power, g, k = 1, raf = 0, last = 0, parts = [], pops = [], trail = [], cracks = [], shake = 0, slow = 0, hold = 0, state = 'start', gesture = null, served = false, hud = '', talk = null, knock = 0, hints = o.hints, swipe = [], wind = 0, aimAt = null, rings = [], soft = 0, assist = 0, prize = null, zone = null, orbs = [], ground = null, cam = { x: 0, vx: 0 };
+  let rivals = o.rivals, at = o.at, power = o.powers.at(-1), look = power, g, k = 1, raf = 0, last = 0, parts = [], pops = [], trail = [], cracks = [], shake = 0, slow = 0, hold = 0, state = 'start', gesture = null, served = false, hud = '', talk = null, knock = 0, hints = o.hints, swipe = [], wind = 0, aimAt = null, rings = [], soft = 0, assist = 0, prize = null, zone = null, orbs = [], prints = [], ground = null, cam = { x: 0, vx: 0 };
   let me = null, him = null, jelly = null; // cuerpos con peso: ver pose()
   const badges = {}, badge = (id) => (badges[id] ??= picture(`<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${id === 'fire' ? FLAME : MAGIC.find((x) => x.id === id).art}</svg>`));
   const marks = {}, mark = (id, col) => (marks[id + col] ??= picture(`<svg viewBox="0 0 24 24" fill="none" color="${col}" stroke="${col}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${GEST[id]}</svg>`));
@@ -52,7 +52,7 @@ export function openCourt(o) {
   }
   function panel(html) { over.innerHTML = html; over.hidden = !html; }
   function begin() {
-    aimAt = null; prize = null; zone = null; orbs = []; rings = []; me = him = jelly = null; assist = hints ? 8 : 0; const r = rivals[at], info = D.RIVALS.find((x) => x.id === r.id); g = D.newDuel({ h: fit(), rival: r.id, power }); served = false; parts = []; pops = []; trail = []; cracks = []; talk = null; knock = 0; state = 'start'; pic(r.id, true);
+    aimAt = null; prize = null; zone = null; orbs = []; prints = []; rings = []; me = him = jelly = null; assist = hints ? 8 : 0; const r = rivals[at], info = D.RIVALS.find((x) => x.id === r.id); g = D.newDuel({ h: fit(), rival: r.id, power }); served = false; parts = []; pops = []; trail = []; cracks = []; talk = null; knock = 0; state = 'start'; pic(r.id, true);
     const p = D.POWERS.find((x) => x.id === look), has = o.powers.includes(look);
     panel(`<div class="versus"><button class="round" data-c="prev" aria-label="Rival anterior" ${at ? '' : 'disabled'}>‹</button><div><h2>${r.name}</h2>${r.open ? starRow(r.stars) : '<span class="small">Gana al anterior para retarle</span>'}</div><button class="round" data-c="next" aria-label="Rival siguiente" ${at < rivals.length - 1 ? '' : 'disabled'}>›</button></div>
       <p>${info.say} <b>${info.tip}</b></p><div class="powers" role="group" aria-label="Golpe especial">${D.POWERS.map((x) => `<button data-c="power" data-n="${x.id}" class="${o.powers.includes(x.id) ? '' : 'locked'}" aria-pressed="${look === x.id}" aria-label="${x.name}${o.powers.includes(x.id) ? '' : ', sin preparar'}">${icon(x.id)}</button>`).join('')}</div>
@@ -81,12 +81,17 @@ export function openCourt(o) {
     if (knock) { knock += real; if (knock > (calm() ? 0.4 : 1.5) && state === 'play') finish(); }
     for (const p of parts) { p.life -= dt; p.vy += p.g * dt; p.vx *= 1 - 2.2 * dt; p.x += p.vx * dt; p.y += p.vy * dt; } parts = parts.filter((p) => p.life > 0);
     for (const p of pops) { p.life -= real; p.y -= 26 * real; } pops = pops.filter((p) => p.life > 0); shake *= Math.exp(-real * 7); if (shake < 0.2) shake = 0; if (talk) { talk.life -= real; if (talk.life <= 0) talk = null; }
-    orbs.forEach((p) => { p.t += real / 0.55; }); orbs = orbs.filter((p) => p.t < 1); if (zone) zone.life -= dt;
+    orbs.forEach((p) => { p.t += real / 0.55; }); orbs = orbs.filter((p) => p.t < 1); if (zone) zone.life -= dt; prints.forEach((p) => { p.life -= dt; }); prints = prints.filter((p) => p.life > 0);
     for (const p of rings) p.life -= real; rings = rings.filter((p) => p.life > 0); if (dt) pose(Math.min(dt, 0.03));
     draw(); if (raf) return; if (state === 'play' || parts.length || pops.length) raf = requestAnimationFrame(loop);
   }
   const burst = (x, y, n, col, grav = 420) => { if (!calm()) for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = 40 + Math.random() * 190; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, g: grav, s: 1.5 + Math.random() * 3, c: col[i % col.length], life: 0.3 + Math.random() * 0.5 }); } };
-  const dust = (x, y, n) => { for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1; parts.push({ x, y, vx: s * (20 + Math.random() * 50), vy: -20 - Math.random() * 40, g: 160, s: 1 + Math.random() * 1.6, c: '#F4E9CC', life: 0.2 + Math.random() * 0.25 }); } }; // arena que levanta el bote
+  // La bola toca el suelo: se aplasta contra él, levanta arena hacia donde va y deja una huella que se borra.
+  function land(e, q) {
+    const v = Math.min(2.2, e.v || 0), dx = (e.vx || 0) * HW * q.s, dy = -(e.vz || 0) * 260 * q.s; prints.push({ x: e.x, z: e.z, r: 3.5 + v * 2.4, a: Math.atan2(dy * 0.5, dx), life: 2.6 }); if (prints.length > 8) prints.shift();
+    if (calm()) return; if (jelly) { jelly.f = Math.min(0.5, 0.1 + v * 0.22); jelly.vf = 0; jelly.st = 0; }
+    for (let i = 0; i < Math.round(2 + v * 5); i++) { const s = Math.random() - 0.5; parts.push({ x: q.x + s * 6, y: q.y, vx: dx * (0.15 + Math.random() * 0.4) + s * 70, vy: dy * 0.12 - (15 + Math.random() * 38) * (0.5 + v * 0.5), g: 210, s: (0.8 + Math.random() * 1.5) * q.s, c: i % 3 ? '#EFE3C2' : '#C9E3DF', life: 0.22 + Math.random() * 0.3 }); }
+  }
   const pop = (t, x, y, big, life = big ? 1.1 : 0.8, col) => pops.push({ t, col, x: Math.max(70, Math.min(W - 70, x)), y, big, life });
   const say = (t) => { talk = { t, life: 1.7 }; };
   const crack = (x, y) => { cracks.push({ x, y, r: Array.from({ length: 7 }, (_, i) => [i * 0.9 + Math.random() * 0.6, 14 + Math.random() * 26]) }); if (cracks.length > 4) cracks.shift(); };
@@ -120,8 +125,8 @@ export function openCourt(o) {
     if (e.k === 'early') pop('Con prisa', P(g.me.x, 0.3, D.PZ).x, P(g.me.x, 0.3, D.PZ).y);
     if (e.k === 'whiff') { A.play('whiff'); pop(e.early ? 'Pronto' : 'Tarde', q.x, q.y - 40); }
     if (e.k === 'back') { A.play('foe'); strike(him, q, 0); ring(q.x, q.y, COLORS[e.kind][0], 16); burst(q.x, q.y, e.burnt ? 22 : 4, e.burnt ? COLORS.fire : COLORS[e.kind]); if (e.burnt) say('¡Quema, quema!'); }
-    if (e.k === 'bounce' || e.k === 'side') { A.play('floor', e.v); squish(e.v * 6); if (e.y < 0.02) ring(q.x, q.y, '#CFF3F5', (4 + e.v * 9) * q.s, 0.4, 0.3); }
-    if (e.k === 'floor') { A.play('floor', e.v); squish(2 + e.v * 5); ring(q.x, q.y, '#CFF3F5', (8 + e.v * 9) * q.s, 0.4, 0.4); if (!calm()) dust(q.x, q.y, Math.round(e.v * 4)); if (e.splash) burst(q.x, q.y, 16, ['#E58BA8', '#F7C6D5']); }
+    if (e.k === 'bounce' || e.k === 'side') { A.play('floor', e.v); if (e.y < 0.02) land(e, q); else squish(e.v * 6); }
+    if (e.k === 'floor') { A.play('floor', e.v); land(e, q); if (e.splash) burst(q.x, q.y, 16, ['#E58BA8', '#F7C6D5']); }
     if (e.k === 'wall') { A.play('wall'); squish(4 + e.v * 7); ring(q.x, q.y, '#CFF3F5', 46 * q.s, 1, 0.5); burst(q.x, q.y, 6, ['#CFF3F5', '#8FD3D8']); }
     if (e.k === 'trick') { const t = TALK[g.foe.id].trick; if (t) say(t); }
     if (e.k === 'point') {
@@ -135,7 +140,7 @@ export function openCourt(o) {
   function rr(x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, r); }
   function text(t, x, y, font, col = '#FFD76B') { c.font = font; c.textAlign = 'center'; c.lineJoin = 'round'; c.strokeStyle = '#0C2427'; c.lineWidth = 5; c.strokeText(t, x, y); c.fillStyle = col; c.fillText(t, x, y); }
   function pane(z, y, col, a) { const p = P(-1, 0, z), q = P(1, y, z); c.globalAlpha = a; c.fillStyle = col; c.fillRect(p.x, q.y, q.x - p.x, p.y - q.y); c.globalAlpha = Math.min(1, a * 3); c.strokeStyle = '#CFF3F5'; c.lineWidth = 2; c.strokeRect(p.x, q.y, q.x - p.x, p.y - q.y); c.globalAlpha = 1; }
-  function shadow(x, z, r) { const q = P(x, 0, z); c.fillStyle = 'rgba(0,0,0,.32)'; c.beginPath(); c.ellipse(q.x, q.y, r * q.s, r * q.s * 0.42, 0, 0, 7); c.fill(); }
+  function shadow(x, z, r, a = 0.32) { const q = P(x, 0, z); c.fillStyle = `rgba(0,0,0,${a})`; c.beginPath(); c.ellipse(q.x, q.y, r * q.s, r * q.s * 0.42, 0, 0, 7); c.fill(); }
   // Pala de verdad, con mango: (x, y) es el centro de la cara.
   function bat(x, y, size, angle, col) { c.save(); c.translate(x, y); c.rotate(angle); c.scale(size, size); c.fillStyle = '#33200A'; rr(-3, 14, 6, 17, 3); c.fill(); c.fillStyle = col; c.beginPath(); c.ellipse(0, 0, 14, 17, 0, 0, 7); c.fill(); c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 2; c.stroke(); c.fillStyle = 'rgba(0,0,0,.4)'; for (const [a, b] of [[0, 0], [-6, 0], [6, 0], [0, -7], [0, 7], [-4, -5], [4, 5], [4, -5], [-4, 5]]) { c.beginPath(); c.arc(a, b, 1.3, 0, 7); c.fill(); } c.restore(); }
   // ---- cuerpos con peso: todo lo que se mueve va con muelles, nada salta de un sitio a otro ----
@@ -160,7 +165,7 @@ export function openCourt(o) {
   }
   function pose(dt) {
     const b = g.ball, m = g.me, f = g.foe, live = g.state === 'live', A0 = P(m.x, 0, D.PZ), F0 = P(f.x, 0, f.z), B = P(b.x, b.y, b.z), cue = b.side < 0 ? D.next(g) : null, still = calm();
-    me ??= body(A0.x + 32, A0.y - 26); him ??= body(F0.x + 24, F0.y - 30); jelly ??= { s: 0, st: 0, a: 0, x: B.x, y: B.y };
+    me ??= body(A0.x + 32, A0.y - 26); him ??= body(F0.x + 24, F0.y - 30); jelly ??= { s: 0, f: 0, st: 0, a: 0, x: B.x, y: B.y };
     // hacia dónde va cada pala
     let tx = A0.x + (me.side || 1) * 33, ty = A0.y - 25, near = 0;
     if (!live) { me.side = 1; if (g.state === 'wait' && g.wait < 0.2) { tx = B.x + 14; ty = B.y + 10; } }
@@ -175,9 +180,10 @@ export function openCourt(o) {
       pull(q, 'rot', still ? 0 : Math.max(-0.3, Math.min(0.3, v * 0.13)) + (q.x - q.cx) / 70 * (q === me ? 0.12 : 0.06), 150, 13, dt); pull(q, 'fat', still ? 0 : (q === me ? near * 0.09 : 0) + Math.sin(g.clock * (q === him && g.nap ? 3 : 4.5)) * 0.018, 260, 13, dt); pull(q, 'ox', still ? 0 : q.away || 0, 150, 16, dt); pull(q, 'oy', 0, 170, 15, dt);
     }
     pull(cam, 'x', still ? 0 : -(B.x - W / 2) * 0.07, 22, 9, dt);
-    // la bola se estira con la velocidad y tiembla como gelatina al chocar
+    // la bola se estira con la velocidad y tiembla como gelatina al chocar; gira según el efecto que lleva
     if (Math.hypot(B.x - jelly.x, B.y - jelly.y) > 70) { jelly.x = B.x; jelly.y = B.y; trail = []; } // bola nueva en la mano
-    const dx = B.x - jelly.x, dy = B.y - jelly.y, sp = Math.hypot(dx, dy) / dt; if (sp > 30) jelly.a = Math.atan2(dy, dx); jelly.x = B.x; jelly.y = B.y; jelly.turn = (jelly.turn || 0) + dt * (b.curl ? b.curl * 26 : live || b.dead ? (b.side < 0 ? -1 : 1) * (b.roll ? sp / 8 : 5 + (b.top || 0) * 16) : 0); // gira según el efecto que lleva jelly.st += (Math.min(0.32, sp / 2400) - jelly.st) * Math.min(1, dt * 22); pull(jelly, 's', 0, 620, 20, dt); jelly.s = Math.max(-0.4, Math.min(0.42, jelly.s));
+    const dx = B.x - jelly.x, dy = B.y - jelly.y, sp = Math.hypot(dx, dy) / dt; if (sp > 30) jelly.a = Math.atan2(dy, dx); jelly.x = B.x; jelly.y = B.y; jelly.turn = (jelly.turn || 0) + dt * (b.curl ? b.curl * 26 : live || b.dead ? (b.side < 0 ? -1 : 1) * (b.roll ? sp / 8 : 5 + (b.top || 0) * 16) : 0);
+    jelly.st += (Math.min(0.32, sp / 2400) - jelly.st) * Math.min(1, dt * 22); pull(jelly, 's', 0, 620, 20, dt); pull(jelly, 'f', 0, 760, 24, dt); jelly.s = Math.max(-0.4, Math.min(0.42, jelly.s));
   }
   function reach(q, cx, cy, tx, ty, max, k, d, dt) { q.cx = cx; q.cy = cy; const dx = tx - cx, dy = ty - cy, n = Math.max(1, Math.hypot(dx, dy) / max); pull(q, 'x', cx + dx / n, k, d, dt); pull(q, 'y', cy + dy / n, k, d, dt); const ex = q.x - cx, ey = q.y - cy, w = Math.hypot(ex, ey) / (max * 1.15); if (w > 1) { q.x = cx + ex / w; q.y = cy + ey / w; } }
   // Brazo blando y pala con el mango mirando al hombro.
@@ -197,8 +203,8 @@ export function openCourt(o) {
     swoosh(q, g.ball.kind === 'power' ? COLORS[g.power][0] : TONE[g.stroke] || '#fff'); arm(q, at.x + q.ox + Math.sign(q.x - at.x) * 13, top - 21 + q.oy * 0.5, BAT, skin, g.charge >= D.CHARGE ? COLORS[g.power][0] : '#E9A93A');
   }
   function drawBall(b, main) {
-    const q = P(b.x, b.y, b.z), r = R * 1.3 * q.s, col = COLORS[b.kind === 'power' ? g.power : b.kind], j = main && jelly && !calm() ? jelly : { s: 0, st: 0, a: 0 }; if (!b.out) { const n = Math.max(0.45, 1 - b.y * 0.9); shadow(b.x, b.z, R * 1.5 * n); }
-    c.save(); c.translate(q.x, q.y); c.rotate(j.a); c.scale(1 + j.st - j.s, 1 - j.st * 0.45 + j.s * 0.8);
+    const q = P(b.x, b.y, b.z), r = R * 1.3 * q.s, col = COLORS[b.kind === 'power' ? g.power : b.kind], j = main && jelly && !calm() ? jelly : { s: 0, f: 0, st: 0, a: 0 }; if (!b.out) shadow(b.x, b.z, R * (1.15 + b.y * 1.6), Math.max(0.12, 0.46 - b.y * 0.6)); // cerca del suelo, pequeña y nítida
+    c.save(); c.translate(q.x, q.y + r * j.f * 0.9); c.scale(1 + j.f * 0.75, 1 - j.f); c.rotate(j.a); c.scale(1 + j.st - j.s, 1 - j.st * 0.45 + j.s * 0.8);
     if (main && b.kind === 'red') { c.fillStyle = '#fff'; c.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8 + g.clock * 5, n = i % 2 ? r + 1 : r + 6; c.lineTo(Math.cos(a) * n, Math.sin(a) * n); } c.fill(); }
     circle(0, 0, r, col[0]); c.rotate((main && jelly?.turn) || g.clock * 9); c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = r * 0.2; c.beginPath(); c.arc(r * 0.95, 0, r * 0.8, 2.2, 4.08); c.moveTo(-r * 0.95 + r * 0.8 * Math.cos(0.94), r * 0.8 * Math.sin(0.94)); c.arc(-r * 0.95, 0, r * 0.8, 0.94, -0.94, true); c.stroke(); c.restore();
     c.globalAlpha = 0.5; circle(q.x - r * 0.3, q.y - r * 0.35, r * 0.28, '#fff'); c.globalAlpha = 1; return q;
@@ -227,6 +233,7 @@ export function openCourt(o) {
     const H = g.h, b = g.ball, f = g.foe, on = state !== 'start', live = g.state === 'live', full = g.charge >= D.CHARGE, cue = D.next(g), pulse = calm() ? 0.6 : 0.5 + Math.sin(g.clock * 9) * 0.3;
     c.save(); const now = performance.now(); c.fillStyle = '#0C2A2E'; c.fillRect(-20, -20, W + 40, H + 40); c.save(); c.translate(cam.x + Math.sin(now * 0.052) * shake * 0.5, Math.cos(now * 0.061) * shake * 0.5); const nz = 0.5 + g.push * 0.008;
     ground ??= paintCourt(P, W, H, f.id, cv.width / W); c.drawImage(ground, -PADDING, -PADDING, W + PADDING * 2, H + PADDING * 2); lamps(c, P, f.id, now / 1000, calm());
+    for (const p of prints) { const q = P(p.x, 0, p.z); c.save(); c.translate(q.x, q.y); c.scale(1, 0.5); c.rotate(p.a); c.globalAlpha = Math.min(1, p.life) * 0.3; c.fillStyle = '#F4E9CC'; c.beginPath(); c.ellipse(0, 0, p.r * 1.5 * q.s, p.r * q.s, 0, 0, 7); c.fill(); c.restore(); }
     if (g.puddle) { const q = P(g.puddle.x, 0, g.puddle.z); c.fillStyle = '#E58BA8'; c.beginPath(); c.ellipse(q.x, q.y, g.puddle.r * HW * q.s, 24 * q.s, 0, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.ellipse(q.x - 12, q.y - 5, 12, 3, 0, 0, 7); c.fill(); }
     c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 1.5; for (const q of cracks) { c.beginPath(); for (const [a, r] of q.r) { c.moveTo(q.x, q.y); c.lineTo(q.x + Math.cos(a) * r * 0.5 + 3, q.y + Math.sin(a) * r * 0.5); c.lineTo(q.x + Math.cos(a) * r, q.y + Math.sin(a) * r); } c.stroke(); }
     if (on && live) { if (b.side < 0) spaces(cue ? Math.max(0, 1 - Math.max(0, cue.at - g.shot.t) / 0.7) : 0); if (b.side < 0) cover(f.x, f.z, '#FF8A7A', 0.6); else if (zone?.life > 0) cover(zone.x, zone.z, zone.won ? '#FFD76B' : '#FF8A7A', Math.min(1, zone.life * 2) * 0.75); }
@@ -242,7 +249,7 @@ export function openCourt(o) {
     for (const q of g.cookies) { const p = P(q.x, q.y, q.z), r = 9 * p.s; shadow(q.x, q.z, 10); circle(p.x, p.y, r, '#C98B45'); circle(p.x - r * 0.3, p.y - r * 0.3, r * 0.22, '#5B3415'); circle(p.x + r * 0.35, p.y + r * 0.2, r * 0.22, '#5B3415'); }
     if (f.trick === 'fog' && on) { const y0 = P(0, 0.2, 0.66).y, y1 = P(0, 0, 0.3).y, m = c.createLinearGradient(0, y0, 0, y1); m.addColorStop(0, 'rgba(190,210,225,0)'); m.addColorStop(0.35, 'rgba(190,210,225,.97)'); m.addColorStop(0.7, 'rgba(190,210,225,.97)'); m.addColorStop(1, 'rgba(190,210,225,0)'); if (!far && b.z > 0.3) balls(); c.fillStyle = m; c.fillRect(-20, y0, W + 40, y1 - y0); }
     if (g.dark) { const a = Math.min(1, g.dark * 2, (4.5 - g.dark) * 3), q = P(g.me.x, 0.1, D.PZ), m = c.createRadialGradient(q.x, q.y, 50, q.x, q.y, 210); m.addColorStop(0, 'rgba(4,14,18,0)'); m.addColorStop(1, `rgba(4,14,18,${0.92 * a})`); c.fillStyle = m; c.fillRect(-20, -20, W + 40, H + 40); const e = P(f.x, 0.15, f.z); for (const s of [-8, 8]) circle(e.x + s, e.y - 4, 4, '#FFE08A'); }
-    const front = !far && !(f.trick === 'fog' && b.z > 0.3); if (on) { if (front && b.z > D.PZ) balls(); drawMe(); if (front && b.z <= D.PZ) balls(); }
+    const front = !far && !(f.trick === 'fog' && b.z > 0.3); const top = b.z <= D.PZ || b.side < 0 && b.z < 0.45; if (on) { if (front && !top) balls(); drawMe(); if (front && top) balls(); } // cerca de ti, la bola va por delante: que el brazo no tape el bote
     // tu cristal, delante de la cámara
     pane(0, 0.07, full ? COLORS[g.power][0] : '#BFECEF', full ? pulse * 0.4 : 0.14); 
     // el aro se cierra sobre la bola en el momento justo
