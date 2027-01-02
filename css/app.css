@@ -131,7 +131,7 @@ label.f, fieldset { display: grid; gap: 6px; font-weight: 600; border: 0; paddin
 input:not([type=checkbox]):not([type=file]), select { width: 100%; min-width: 0; min-height: 50px; border: 1.5px solid var(--line); border-radius: 13px; background: var(--card); padding: 0 14px; font-size: 17px; -webkit-appearance: none; appearance: none; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .form { display: grid; gap: 16px; }
-.err { color: var(--bad); font-weight: 600; } .calc { display: grid; gap: 8px; } .calc p { margin: 0; } .calc .err:empty { display: none; }
+.err { color: var(--bad); font-weight: 600; } .calc { display: grid; gap: 8px; } .calc p, .calc h3 { margin: 0; } .calc .err:empty { display: none; }
 .note { background: var(--soft); border-radius: 15px; padding: 14px; font-size: 15px; }
 .switch { appearance: none; -webkit-appearance: none; width: 52px; height: 32px; border-radius: 20px; background: var(--muted); position: relative; flex: none; margin: 0; }
 .switch::after { content: ""; position: absolute; inset: 3px auto 3px 3px; width: 26px; border-radius: 50%; background: #fff; transition: transform .2s; }

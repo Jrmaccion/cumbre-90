@@ -18,7 +18,7 @@ Abre la dirección en Safari, toca **Compartir > Añadir a pantalla de inicio** 
 
 ## Calcular calorías con una foto o un texto
 
-Al apuntar sin foto, **Calcular con IA** estima lo que hayas escrito; si no lo tocas, se apunta a ojo y no se envía nada. Con foto, vale el plato o la etiqueta de un envase, y siempre puedes corregir la cifra. Es opcional y usa la API de Claude con tu propia clave, que se paga por uso aparte de la suscripción de Claude. Se activa en **Ajustes**. La clave se guarda solo en el móvil y no entra en las copias. **No la subas nunca al repositorio.** Conviene ponerle un límite de gasto mensual en la consola.
+**Calcular con IA** estima lo que hayas escrito o, si lo pides, la foto; si no lo tocas, se apunta a ojo y no se envía nada. También se puede calcular después, abriendo una comida ya apuntada. Como foto vale el plato o la etiqueta de un envase, y siempre puedes corregir la cifra. Es opcional y usa la API de Claude con tu propia clave, que se paga por uso aparte de la suscripción de Claude. Se activa en **Ajustes**. La clave se guarda solo en el móvil y no entra en las copias. **No la subas nunca al repositorio.** Conviene ponerle un límite de gasto mensual en la consola.
 
 Las webs de `TU-USUARIO.github.io` comparten almacenamiento: otra página tuya en ese dominio podría leer la clave.
 
@@ -54,7 +54,7 @@ En **Calendario de liga** añades los enfrentamientos. Cada uno es un combate co
 
 ## Fotos sin IA e ingredientes mágicos
 
-**Foto** guarda la imagen reducida y la apuntas a ojo, sin IA. Si la IA está activada, la calcula. El diario está en **Progreso**. Las fotos se quedan en el dispositivo: no entran en la copia ni en el informe.
+**Foto** guarda la imagen reducida y la apuntas a ojo. La IA solo entra si tocas **Con el texto** o **Con la foto**. El diario está en **Progreso**. Las fotos se quedan en el dispositivo: no entran en la copia ni en el informe.
 
 Fruta, verdura y legumbre dan 5 XP por tipo y día; el pescado, 10. Los cuatro en la misma semana dan un cofre extra. Se reconocen por el nombre y se corrigen con un toque.
 

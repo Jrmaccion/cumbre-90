@@ -302,7 +302,7 @@ function viewSettings() {
     <section><h2>Menú de tu nutricionista</h2><p class="muted small">${S.menu ? `Cargado: ${esc(S.menu.name)}. Cuando te dé otro, cárgalo encima: lo que ya has apuntado se conserva.` : 'Cárgalo y cada día verás qué toca, con la lista de la compra hecha.'}</p>
       <label class="btn quiet filebtn">${S.menu ? 'Cambiar de menú' : 'Cargar menú'}<input type="file" accept=".json,.pdf,application/json,application/pdf,image/*" data-ch="menu" data-k="menu"></label>${S.menu ? '<button class="btn danger" data-act="menudel">Quitar el menú</button>' : ''}
       <p class="muted small">Admite un archivo de menú de Cumbre. Con la IA activada, también un PDF o una foto, que se envía a Anthropic para leerlo.</p></section>
-    <section><h2>Calcular calorías con foto</h2><p class="muted small">${getAI() ? 'Activado. Tus fotos se envían a Claude (Anthropic) para analizarlas y la app no las guarda.' : 'Necesita una clave propia de la API de Claude. Sin ella puedes apuntar comidas a mano.'}</p>
+    <section><h2>Calcular calorías con IA</h2><p class="muted small">${getAI() ? 'Activado. Solo se envía a Claude (Anthropic) lo que tú elijas calcular: el texto o la foto.' : 'Necesita una clave propia de la API de Claude. Sin ella puedes apuntar comidas a mano.'}</p>
       <button class="btn quiet" data-act="ai">${getAI() ? 'Cambiar o quitar la clave' : 'Activar'}</button></section>
     <section><h2>Datos de Salud del iPhone</h2><p class="muted small">Un atajo lee tus pasos, sueño, peso y más, y Cumbre los importa con un toque.</p>
       ${S.healthOn ? '' : '<button class="btn quiet" data-act="healthguide">Preparar el atajo</button>'}<button class="btn quiet" data-act="health">Traer de Salud</button>${S.healthOn ? '<button class="link" data-act="healthguide">Ver cómo se hace el atajo</button>' : ''}</section>
@@ -366,7 +366,7 @@ function open(title, body) {
   hydrate(sheet);
 }
 const close = () => sheet.close();
-sheet.addEventListener('close', () => { clearInterval(timer); busy++; shot = null; ownSlot = null; typed = ''; aiNext = null; if (ritual) { ritual = null; commit(); } });
+sheet.addEventListener('close', () => { clearInterval(timer); busy++; shot = null; ownSlot = null; typed = ''; aiNext = null; lateId = null; if (ritual) { ritual = null; commit(); } });
 sheet.addEventListener('click', (e) => { if (e.target === sheet) close(); });
 
 function weighSheet(date, pick) {
@@ -442,13 +442,22 @@ function ritualStep() {
 
 // ---------- comidas ----------
 let est = null, busy = 0;
-const estMeal = () => ({ name: est.name, ing: tagsOf([est.name, ...est.items.map((i) => i.name)].join(', ')), kcal: Math.round(est.kcal * est.k), protein: Math.round(est.protein * est.k), veg: Math.round(est.veg * est.k) });
+const estMeal = () => ({ name: (est.input.id && est.input.name.slice(0, 100)) || est.name, ing: tagsOf([est.name, ...est.items.map((i) => i.name)].join(', ')), kcal: Math.round(est.kcal * est.k), protein: Math.round(est.protein * est.k), veg: Math.round(est.veg * est.k) });
 const SIZES = [['Ligera', 350, 'Yogur con fruta, un sándwich'], ['Normal', 600, 'Un plato y algo más'], ['Abundante', 900, 'Dos platos, o comida fuera']];
+// Calcular es siempre opcional, y la foto solo se envía con su propio botón.
+const calcBox = (hasPhoto, foot) => `<div class="calc">${hasPhoto ? `<h3>Calcular con IA</h3><div class="two"><button type="button" class="btn quiet" data-act="calc">${icon('pen')}Con el texto</button><button type="button" class="btn quiet" data-act="calc" data-n="1">${icon('camera')}Con la foto</button></div>` : `<button type="button" class="btn quiet wide" data-act="calc">${icon('star')}Calcular con IA</button>`}<p class="err" role="alert"></p><p class="muted small">${hasPhoto ? 'Con el texto, la foto no se envía. ' : ''}${foot}</p></div>`;
+const whatField = () => `<label class="f">Qué era<input name="n" maxlength="200" autocomplete="off" placeholder="Dos huevos fritos, tostada y un kiwi" value="${esc(typed)}"></label>`;
+// Una comida ya apuntada también se puede calcular después.
+function laterSheet() {
+  const m = S.meals[day].find((x) => x.id === lateId);
+  open('Calcular con IA', `${m.ph ? `<img class="shot" data-ph="${m.id}" alt="Foto de ${esc(m.name)}">` : ''}<p>Ahora tiene ${fmt.num(m.kcal)} kcal y ${m.protein} g de proteína. Añade cantidades si las sabes: afina más.</p>
+    <form class="form" id="later" novalidate>${whatField()}${calcBox(m.ph, 'Verás el resultado antes de guardarlo.')}</form>`);
+  sheet.scrollTop = 0;
+}
 function mealSheet() {
   const fr = L.frequentMeals(S, L.today()), url = shot && (shot.url ??= URL.createObjectURL(shot.blob)), pend = shot && S.menu ? menuRows().filter((p) => !p.meal && !p.own.length) : [];
   open(ownSlot == null ? 'Apuntar comida' : `${SLOTS[ownSlot]}: otra cosa`, `${url ? `<img class="shot" src="${url}" alt="Tu comida">` : ''}${pend.length ? `<section><h3>¿Es del caldero?</h3><div class="chips">${pend.map((p) => `<button data-act="eat" data-slot="${p.slot}">${SLOTS[p.slot]}: ${esc(p.dish.name)}</button>`).join('')}</div></section>` : ''}${fr.length ? `<section><h3>Repetir</h3><div class="chips">${fr.map((m) => `<button data-act="again" data-id="${m.id}">${esc(m.name)}</button>`).join('')}</div></section>` : ''}
-    <form class="form" id="manual" novalidate><label class="f">Qué era<input name="n" maxlength="200" autocomplete="off" placeholder="Dos huevos fritos, tostada y un kiwi" value="${esc(typed)}"></label>
-      <div class="calc"><button type="button" class="btn quiet wide" data-act="calc">${icon('star')}Calcular con IA</button><p class="err" role="alert"></p><p class="muted small">Es opcional. Para apuntarla a ojo, elige el tamaño.</p></div>
+    <form class="form" id="manual" novalidate>${whatField()}${calcBox(shot, 'Es opcional. Para apuntarla a ojo, elige el tamaño.')}
       <fieldset class="sizes"><legend class="sr">Tamaño</legend>${SIZES.map(([t, k, ex], i) => `<label><input type="radio" name="size" value="${k}" ${i === 1 ? 'checked' : ''}><span><b>${t}</b><span class="small muted">${ex}. Unas ${k} kcal</span></span></label>`).join('')}</fieldset>
       <fieldset class="magics"><legend>¿Qué llevaba?</legend>${MAGIC.map((x) => `<label style="--c:${x.color}"><input type="checkbox" name="g" value="${x.id}"><span>${gem(x)}${x.name}</span></label>`).join('')}</fieldset>
       <label class="row checkrow"><span>Llevaba carne, pescado, huevo, legumbre o lácteo</span><input type="checkbox" class="switch" role="switch" name="p"></label>
@@ -466,7 +475,7 @@ async function analyse(input) {
     est = { ...e, k: 1, date: d, input }; estSheet(url);
   } catch (e) {
     if (me !== busy) return;
-    open('No ha salido', `<p>${esc(e instanceof AIError ? e.message : 'Algo ha fallado al analizarla.')}</p><button class="btn wide" data-act="mealshot">Apuntar a ojo</button>`);
+    open('No ha salido', `<p>${esc(e instanceof AIError ? e.message : 'Algo ha fallado al analizarla.')}</p><button class="btn wide" data-act="mealshot">${lateId ? 'Volver' : 'Apuntar a ojo'}</button>`);
   }
 }
 function estSheet(url) {
@@ -474,7 +483,7 @@ function estSheet(url) {
   open(esc(est.name), `${url ? `<img class="shot" src="${url}" alt="Tu comida">` : ''}
     <div class="stats"><div><b class="num">${x(est.kcal)} kcal</b><span>entre ${x(est.min)} y ${x(est.max)}</span></div><div><b class="num">${x(est.protein)} g</b><span>de proteína</span></div></div>
     <div class="seg" role="group" aria-label="Cuánto has comido">${[[0.5, 'La mitad'], [1, 'Todo'], [1.5, 'Vez y media'], [2, 'Doble']].map(([k, t]) => `<button data-act="portion" data-n="${k}" aria-pressed="${est.k === k}">${t}</button>`).join('')}</div>
-    <button class="btn wide" data-act="saveest">Apuntar</button><button class="btn quiet" data-act="fixest">Corregir a mano</button>
+    <button class="btn wide" data-act="saveest">${est.input.id ? 'Guardar' : 'Apuntar'}</button><button class="btn quiet" data-act="fixest">Corregir a mano</button>
     ${est.items.length ? `<div class="list">${est.items.map((i) => `<div class="item slim"><span class="grow">${esc(i.name)} <span class="muted small num">${x(i.g)} g</span></span><span class="num">${x(i.kcal)}</span></div>`).join('')}</div>` : ''}
     <form class="form" id="refine"><label class="f">¿Falta algo?<input name="t" maxlength="300" required autocomplete="off" placeholder="Llevaba una cucharada de aceite"></label><button class="btn quiet">Recalcular</button></form>
     <p class="muted small">Es una estimación y puede fallar bastante, sobre todo con salsas y platos grandes. Sirve para ver la tendencia, no para clavar la cifra.</p>`);
@@ -486,7 +495,7 @@ function aiSheet(input = null) {
     <ol class="steps"><li>Entra en <a href="https://platform.claude.com/" target="_blank" rel="noopener">platform.claude.com</a> y crea una cuenta. Es distinta de la suscripción de Claude y se paga por uso.</li><li>Añade un poco de saldo y pon un límite de gasto mensual.</li><li>Crea una clave de API y pégala aquí.</li></ol>
     <form class="form" id="ai" novalidate><label class="f">Clave de API<input name="k" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${c ? 'Guardada' : 'sk-ant-…'}"></label>
     <label class="f">Modelo<select name="m">${MODELS.map((x) => `<option value="${x.id}" ${c?.model === x.id ? 'selected' : ''}>${x.name}</option>`).join('')}</select></label>
-    <p class="err" role="alert"></p><button class="btn wide">Guardar</button>${c ? '<button type="button" class="btn danger" data-act="delai">Quitar la clave</button>' : `<button type="button" class="link" data-act="${input ? 'mealshot' : 'meal'}">Ahora no, apuntar a ojo</button>`}
+    <p class="err" role="alert"></p><button class="btn wide">Guardar</button>${c ? '<button type="button" class="btn danger" data-act="delai">Quitar la clave</button>' : `<button type="button" class="link" data-act="${input ? 'mealshot' : 'meal'}">${lateId ? 'Ahora no' : 'Ahora no, apuntar a ojo'}</button>`}
     <p class="muted small">La clave se queda en este móvil y no entra en las copias. Las fotos y descripciones se envían a Anthropic; tu peso y el resto de tus datos, no.</p></form>`);
 }
 function saveMeal(m, date = day) {
@@ -494,6 +503,7 @@ function saveMeal(m, date = day) {
   if (!sheet.open) fedSheet(meal, date);
 }
 // ---------- diario de fotos e ingredientes mágicos ----------
+let lateId = null; // comida ya apuntada que se está calculando
 let typed = '', aiNext = null; // lo escrito antes de pedir el cálculo y lo que espera a que haya clave
 let ownSlot = null; // comida del caldero en la que va lo que se está apuntando con «Otra cosa»
 let shot = null; // foto recién hecha, a la espera de saber de qué comida es
@@ -517,7 +527,7 @@ function store(meal, blob) {
 function keepShot(meal) { if (shot) store(meal, shot.blob); shot = null; }
 async function takePhoto(file) {
   let blob; try { blob = await toJpeg(file); } catch { return toast('No he podido leer esa foto. Prueba con otra.'); }
-  shot = { blob }; if (getAI()) analyse({ file }); else mealSheet();
+  shot = { blob, file }; typed = ''; mealSheet();
 }
 async function addPhoto(file, date, id) {
   try { const b = await toJpeg(file), m = S.meals[date]?.find((x) => x.id === id); if (!m) return; store(m, b); close(); commit('Foto guardada'); } catch { toast('No he podido leer esa foto. Prueba con otra.'); }
@@ -960,21 +970,32 @@ const act = {
   },
   buy: (b) => { const it = SHOP.find((x) => x.id === b.dataset.id), fresh = it.cost && !S.owned.includes(it.id); if (L.buy(S, it.id, L.summary(S, L.today()).coins)) commit(fresh ? `${it.name}: comprado` : ''); },
   rename: () => open('Nombre del dragón', `<form class="form" id="name"><label class="f">Nombre<input name="n" maxlength="20" autocomplete="off" value="${esc(S.dragon)}"></label><button class="btn wide">Guardar</button></form>`),
-  meal: () => { shot = null; ownSlot = null; typed = ''; mealSheet(); }, other: (b) => { shot = null; typed = ''; ownSlot = +b.dataset.slot; mealSheet(); }, mealshot: () => mealSheet(),
+  meal: () => { shot = null; ownSlot = null; typed = ''; mealSheet(); }, other: (b) => { shot = null; typed = ''; ownSlot = +b.dataset.slot; mealSheet(); }, mealshot: () => (lateId ? laterSheet() : mealSheet()),
+  later: (b) => { lateId = b.dataset.id; typed = S.meals[day].find((x) => x.id === lateId).name; laterSheet(); },
   ing2: (b) => { const { date, id, n } = b.dataset; L.toggleIng(S, date, id, n); commit(); $(`#sheet .magics`)?.replaceWith(document.createRange().createContextualFragment(ingPick(S.meals[date].find((x) => x.id === id), date))); },
   photos: () => { photoDays = 7; photosSheet(); }, morephotos: () => { photoDays += 14; const t = $('.sheet').parentElement.scrollTop; photosSheet(); sheet.scrollTop = t; }, seephoto: (b) => seePhoto(b.dataset.date, b.dataset.id),
   sharephoto: async (b) => { try { const f = await getPhoto(b.dataset.id); if (!f) return toast('Esa foto ya no está en este dispositivo.'); await shareFile(new File([f], 'comida.jpg', { type: 'image/jpeg' })); } catch (e) { if (e.name !== 'AbortError') toast('No se ha podido enviar.'); } },
   delphoto: (b) => { const m = S.meals[b.dataset.date]?.find((x) => x.id === b.dataset.id); forget(b.dataset.id); if (m) delete m.ph; close(); commit('Foto borrada. La comida sigue apuntada'); },
   wipephotos: () => { if (!confirm('Se borrarán todas las fotos de comida de este dispositivo. Las comidas seguirán apuntadas.')) return; clearPhotos().catch(() => {}); pics.clear(); Object.values(S.meals).flat().forEach((m) => delete m.ph); close(); commit('Fotos borradas'); },
   ai: () => aiSheet(), remind,
-  calc: (b) => { const f = b.form; typed = f.n.value.trim(); if (!typed && !shot) { $('.err', f).textContent = 'Escribe primero qué has comido.'; f.n.focus(); return; } analyse({ file: shot?.blob, text: typed }); },
+  calc: async (b) => {
+    const f = b.form, photo = b.dataset.n === '1', id = lateId; typed = f.n.value.trim();
+    if (!typed && !photo) { $('.err', f).textContent = 'Escribe primero qué has comido.'; f.n.focus(); return; }
+    const file = !photo ? null : id ? await getPhoto(id).catch(() => null) : shot.file;
+    if (photo && !file) { $('.err', f).textContent = 'No encuentro la foto. Prueba con el texto.'; return; }
+    if (sheet.open) analyse({ file, text: typed, name: typed, id });
+  },
   delai: () => { setAI(null); close(); render(); toast('Clave borrada'); },
   again: (b) => { const m = L.frequentMeals(S, L.today()).find((x) => x.id === b.dataset.id); if (m) saveMeal({ name: m.name, kcal: m.kcal, protein: m.protein, veg: m.veg, ing: m.ing }); },
   portion: (b) => { est.k = +b.dataset.n; estSheet($('.shot', sheet)?.src); },
-  saveest: () => saveMeal(estMeal(), est.date),
-  fixest: () => editMeal(estMeal()),
+  saveest: () => {
+    const { id } = est.input, m = estMeal(); if (!id) return saveMeal(m, est.date);
+    if (S.meals[est.date].find((x) => x.id === id)?.ing?.length) delete m.ing; // los ingredientes ya marcados se respetan
+    L.updateMeal(S, est.date, id, m); close(); commit(`${m.name}: ${fmt.num(m.kcal)} kcal`);
+  },
+  fixest: () => editMeal(estMeal(), est.input.id || ''),
   editmeal: (b) => editMeal(S.meals[day].find((x) => x.id === b.dataset.id), b.dataset.id),
-  mealinfo: (b) => { const m = S.meals[day].find((x) => x.id === b.dataset.id); open(esc(m.name), `<div class="stats"><div><b class="num">${fmt.num(m.kcal)} kcal</b><span>estimadas</span></div><div><b class="num">${m.protein} g</b><span>de proteína</span></div></div>${m.ph ? `<button data-act="seephoto" data-date="${day}" data-id="${m.id}" aria-label="Ver la foto"><img class="shot" data-ph="${m.id}" alt="Foto de ${esc(m.name)}"></button>` : ''}${flameRow(m)}${ingPick(m, day)}${slotPick(m, day)}${photoBtn(m, day)}<button class="btn quiet" data-act="editmeal" data-id="${m.id}">Corregir</button><button class="btn quiet" data-act="dupmeal" data-id="${m.id}">Apuntar otra igual</button><button class="btn danger" data-act="delmeal" data-id="${m.id}">Borrar</button>`); },
+  mealinfo: (b) => { const m = S.meals[day].find((x) => x.id === b.dataset.id); open(esc(m.name), `<div class="stats"><div><b class="num">${fmt.num(m.kcal)} kcal</b><span>estimadas</span></div><div><b class="num">${m.protein} g</b><span>de proteína</span></div></div>${m.ph ? `<button data-act="seephoto" data-date="${day}" data-id="${m.id}" aria-label="Ver la foto"><img class="shot" data-ph="${m.id}" alt="Foto de ${esc(m.name)}"></button>` : ''}${flameRow(m)}${ingPick(m, day)}${slotPick(m, day)}${photoBtn(m, day)}<button class="btn quiet" data-act="later" data-id="${m.id}">${icon('star')}Calcular con IA</button><button class="btn quiet" data-act="editmeal" data-id="${m.id}">Corregir</button><button class="btn quiet" data-act="dupmeal" data-id="${m.id}">Apuntar otra igual</button><button class="btn danger" data-act="delmeal" data-id="${m.id}">Borrar</button>`); },
   dupmeal: (b) => { const m = S.meals[day].find((x) => x.id === b.dataset.id); saveMeal({ name: m.name, kcal: m.kcal, protein: m.protein, veg: m.veg, ing: m.ing }); },
   delmeal: (b) => { forget(b.dataset.id); L.removeMeal(S, day, b.dataset.id); close(); commit('Comida borrada'); },
   sos: sosSheet,
@@ -1102,7 +1123,7 @@ const submit = {
     L.setHabit(S, day, ritual.steps[ritual.i].id, v); save(); act.rnext();
   },
   name: (f) => { if (f.n) S.dragon = f.n.value.trim() || S.dragon || 'Brasa'; close(); commit(f.n ? `Hola, ${S.dragon}` : ''); },
-  refine: (f) => { const t = f.t.value.trim(); if (t) analyse({ file: est.input.file, text: [est.input.text, t].filter(Boolean).join('. ') }); },
+  refine: (f) => { const t = f.t.value.trim(); if (t) analyse({ ...est.input, text: [est.input.text, t].filter(Boolean).join('. ') }); },
   dish: (f) => eat(pot.slot, pot.id, { off: pot.off, oil: pot.oil, detail: f.t.value }),
   out: (f) => { const k = +f.size.value; const had = L.menuDone(S, day), m = L.eatOut(S, day, outSlot, { name: f.n.value.trim() || 'Comida fuera', kcal: k, protein: f.p.checked ? 30 : 8, veg: f.v.checked ? 1 : 0 }); close(); commit(!had && L.menuDone(S, day) ? `Caldero completo: +${L.XP.menu} XP` : `${m.name}: apuntado`); },
   alerts: async (f) => {
@@ -1146,7 +1167,7 @@ const submit = {
     const old = getAI(), key = f.k.value.trim() || old?.key;
     if (!/^sk-ant-\S{20,}$/.test(key || '')) return void ($('.err', f).textContent = 'Esa clave no parece válida. Empieza por sk-ant-.');
     setAI({ key, model: f.m.value }); if (aiNext) { render(); return void analyse(aiNext); }
-    close(); render(); toast('Listo. Ya puedes hacer fotos.');
+    close(); render(); toast('Listo. Ya puedes calcular con IA.');
   },
   number: (f) => {
     const v = f.v.value.trim() ? parseInt(f.v.value.replace(/\D/g, ''), 10) : 0;
