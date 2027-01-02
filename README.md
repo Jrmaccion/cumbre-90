@@ -16,9 +16,9 @@ Con una cuenta gratuita de GitHub, el repositorio tiene que ser público para us
 
 Abre la dirección en Safari, toca **Compartir > Añadir a pantalla de inicio** y ábrela desde el icono. Hazlo antes de empezar: Safari y la app instalada no comparten datos.
 
-## Calcular calorías con una foto
+## Calcular calorías con una foto o un texto
 
-Vale el plato o la etiqueta de un envase, y siempre puedes corregir la cifra. Es opcional y usa la API de Claude con tu propia clave, que se paga por uso aparte de la suscripción de Claude. Se activa en **Ajustes**. La clave se guarda solo en el móvil y no entra en las copias. **No la subas nunca al repositorio.** Conviene ponerle un límite de gasto mensual en la consola.
+Al apuntar sin foto, **Calcular con IA** estima lo que hayas escrito; si no lo tocas, se apunta a ojo y no se envía nada. Con foto, vale el plato o la etiqueta de un envase, y siempre puedes corregir la cifra. Es opcional y usa la API de Claude con tu propia clave, que se paga por uso aparte de la suscripción de Claude. Se activa en **Ajustes**. La clave se guarda solo en el móvil y no entra en las copias. **No la subas nunca al repositorio.** Conviene ponerle un límite de gasto mensual en la consola.
 
 Las webs de `TU-USUARIO.github.io` comparten almacenamiento: otra página tuya en ese dominio podría leer la clave.
 
