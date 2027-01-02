@@ -160,7 +160,7 @@ function viewToday(m, now) {
   const bs = L.beastState(S, L.weekIndex(S, now)), daysLeft = 6 - (L.diffDays(S.start, now) % 7);
   const backup = L.diffDays(S.lastBackup || S.start, now) >= 14;
   const chests = L.pendingChests(S, now), pending = habits.filter((h) => !((log[h.id]?.[0] || 0) >= (log[h.id]?.[1] || L.goalFor(S, day, h)))).length + (w == null ? 1 : 0);
-  const plan = menuRows(), meals = (S.meals[day] || []).filter((x) => !plan.some((p) => p.meal === x)), tot = L.mealTotals(S, day), nut = L.nutrition(S, now);
+  const plan = menuRows(), meals = (S.meals[day] || []).filter((x) => !plan.some((p) => p.meal === x || p.own.includes(x))), tot = L.mealTotals(S, day), nut = L.nutrition(S, now);
   return `<header class="hero ${sky()}">${scene()}
     <div class="hero-top"><p class="hero-day">${n <= total ? `Día ${n} de ${total}` : `Día ${n}`}</p>
       <p class="hero-w num">${fmt.num(m.current, 1)}<small>kg</small></p>
@@ -445,7 +445,7 @@ let est = null, busy = 0;
 const estMeal = () => ({ name: est.name, ing: tagsOf([est.name, ...est.items.map((i) => i.name)].join(', ')), kcal: Math.round(est.kcal * est.k), protein: Math.round(est.protein * est.k), veg: Math.round(est.veg * est.k) });
 const SIZES = [['Ligera', 350, 'Yogur con fruta, un sándwich'], ['Normal', 600, 'Un plato y algo más'], ['Abundante', 900, 'Dos platos, o comida fuera']];
 function mealSheet() {
-  const fr = L.frequentMeals(S, L.today()), url = shot && (shot.url ??= URL.createObjectURL(shot.blob)), pend = shot && S.menu ? menuRows().filter((p) => !p.meal && !p.other) : [];
+  const fr = L.frequentMeals(S, L.today()), url = shot && (shot.url ??= URL.createObjectURL(shot.blob)), pend = shot && S.menu ? menuRows().filter((p) => !p.meal && !p.own.length) : [];
   open('Apuntar comida', `${url ? `<img class="shot" src="${url}" alt="Tu comida">` : ''}${pend.length ? `<section><h3>¿Es del caldero?</h3><div class="chips">${pend.map((p) => `<button data-act="eat" data-slot="${p.slot}">${SLOTS[p.slot]}: ${esc(p.dish.name)}</button>`).join('')}</div></section>` : ''}${fr.length ? `<section><h3>Repetir</h3><div class="chips">${fr.map((m) => `<button data-act="again" data-id="${m.id}">${esc(m.name)}</button>`).join('')}</div></section>` : ''}
     ${getAI() && !shot ? `<form class="form" id="describe"><label class="f">Descríbela y la calculo<input name="t" maxlength="300" required autocomplete="off" placeholder="Dos huevos fritos, tostada y un kiwi"></label><button class="btn wide">Calcular</button></form>` : ''}
     <form class="form" id="manual" novalidate><h3>${getAI() && !shot ? 'O a ojo' : 'A ojo'}</h3><label class="f">Qué era<input name="n" maxlength="60" autocomplete="off" placeholder="Comida"></label>
@@ -641,11 +641,11 @@ function healthGuide() {
 }
 
 // ---------- menú pautado ----------
-// Cada momento del día: qué toca y, si ya has comido, qué has apuntado.
+// Cada momento del día: qué toca y, si ya has comido, qué has apuntado. Si no es del menú, manda lo que has comido (own) y el plato pautado queda debajo.
 function menuRows() {
   const n = S.menu && day >= S.menu.since ? L.modeOf(S, day) : null; if (!n) return [];
   const all = S.meals[day] || [];
-  return dayPlan(S.menu, n, day, S.picks[day]).map((p) => ({ ...p, meal: all.find((m) => (m.mn || m.out) && m.slot === p.slot), other: all.find((m) => !m.mn && !m.out && !m.sp && slotOf(m, day) === p.slot) }));
+  return dayPlan(S.menu, n, day, S.picks[day]).map((p) => { const meal = all.find((m) => (m.mn || m.out) && m.slot === p.slot); return { ...p, meal, own: meal ? [] : all.filter((m) => !m.mn && !m.out && !m.sp && slotOf(m, day) === p.slot) }; });
 }
 function viewMenu(plan, isToday) {
   if (!plan.length) return '';
@@ -654,7 +654,8 @@ function viewMenu(plan, isToday) {
     ${S.menu.modes.length > 1 ? `<div class="seg" role="group" aria-label="Comidas del día">${S.menu.modes.map((m) => `<button data-act="menumode" data-n="${m.n}" data-k="mm-${m.n}" aria-pressed="${m.n === n}">${m.n} ${m.n === 1 ? 'comida' : 'comidas'}</button>`).join('')}</div>` : ''}
     <div class="dishes">${plan.map((p) => { const t = dishTotals(p.dish), k = `data-slot="${p.slot}"`; return p.meal
     ? `<div class="dish done"><button class="grow" data-act="mealinfo" data-id="${p.meal.id}"><span class="muted small">${SLOTS[p.slot]}${p.meal.out ? ', comodín' : ''}</span><b>${esc(p.meal.name)}</b><span class="muted small num">${fmt.num(p.meal.kcal)} kcal, ${p.meal.protein} g de proteína</span></button>${thumb(p.meal)}<span class="tick">${icon('check')}</span></div>`
-    : `<div class="dish"><button class="grow" data-act="dish" ${k} data-k="d-${p.slot}"><span class="muted small">${SLOTS[p.slot]}</span><b>${esc(p.dish.name)}</b><span class="muted small num">${p.other ? `Has apuntado otra cosa: ${esc(p.other.name)}` : `Unas ${fmt.num(t.kcal)} kcal, ${t.protein} g de proteína`}</span></button>${p.other ? '' : `<button class="tickbtn" data-act="eat" ${k} data-k="e-${p.slot}" aria-label="Apuntar ${esc(p.dish.name)}"><span class="tick">${icon('check')}</span></button>`}</div>${p.other || p.dishes.length < 2 ? '' : tiles(p, n)}${p.slot === 4 && !p.meal && !p.other && isToday ? '<button class="link hungry" data-act="hungry">Llego con mucha hambre</button>' : ''}`; }).join('')}</div>
+    : p.own.length ? `${p.own.map((m, i) => `<div class="dish done ${i ? 'more' : ''}"><button class="grow" data-act="mealinfo" data-id="${m.id}">${i ? '' : `<span class="muted small">${SLOTS[p.slot]}</span>`}<b>${esc(m.name)}</b><span class="muted small num">${fmt.num(m.kcal)} kcal${m.protein ? `, ${m.protein} g de proteína` : ''}</span></button>${thumb(m)}<span class="tick">${icon('check')}</span></div>`).join('')}<button class="was small muted" data-act="dish" ${k} data-k="d-${p.slot}">En tu menú: ${esc(p.dish.name)}</button>`
+    : `<div class="dish"><button class="grow" data-act="dish" ${k} data-k="d-${p.slot}"><span class="muted small">${SLOTS[p.slot]}</span><b>${esc(p.dish.name)}</b><span class="muted small num">Unas ${fmt.num(t.kcal)} kcal, ${t.protein} g de proteína</span></button><button class="tickbtn" data-act="eat" ${k} data-k="e-${p.slot}" aria-label="Apuntar ${esc(p.dish.name)}"><span class="tick">${icon('check')}</span></button></div>${p.dishes.length < 2 ? '' : tiles(p, n)}${p.slot === 4 && isToday ? '<button class="link hungry" data-act="hungry">Llego con mucha hambre</button>' : ''}`; }).join('')}</div>
     <p class="muted small">${full ? `Caldero completo: +${L.XP.menu} XP.` : 'Elige un cuadradito en cada comida. Toca el nombre para ver las cantidades y el círculo para apuntarlo.'}</p></div>`;
 }
 const tiles = (p, n) => `<div class="tiles" role="group" aria-label="Elegir plato: ${SLOTS[p.slot]}">${[...p.dishes].sort((a, b) => (S.likes[b.id] || 0) - (S.likes[a.id] || 0)).map((d, i) => { const b = blockOf(S.menu, n, p.slot, d.id); return `<button data-act="pick" data-slot="${p.slot}" data-id="${d.id}" data-k="t-${p.slot}-${i}" aria-pressed="${d.id === p.dish.id}">${b || S.likes[d.id] > 0 ? `<i>${esc(b)}${S.likes[d.id] > 0 ? icon('heart') : ''}</i>` : ''}<span>${esc(d.name)}</span></button>`; }).join('')}<button data-act="out" data-slot="${p.slot}" class="wild"><i>${icon('tent')}</i><span>Como fuera</span></button></div>`;
